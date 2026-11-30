@@ -1,0 +1,13 @@
+node_modules
+.env
+payments.json
+my-receipts.json
+agent-log.json
+contracts/node_modules
+contracts/.env
+ledger.json
+refunds.json
+classdemo-wallets.json
+registry.json
+disputes.json
+backups/

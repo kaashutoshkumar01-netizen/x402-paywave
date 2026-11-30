@@ -1,0 +1,16 @@
+{
+  "name": "receiptlog-contracts",
+  "private": true,
+  "type": "module",
+  "description": "Compile + deploy ReceiptLog to Base Sepolia (Pick A Side course workflow: wallet -> fund -> deploy -> verify). UNTESTED here: npm registry was unreachable.",
+  "scripts": {
+    "wallet": "node scripts/wallet.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "deploy-escrow": "node scripts/deploy-escrow.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "solc": "0.8.28",
+    "viem": "^2.21.0"
+  }
+}

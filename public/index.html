@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Paywave Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Paywave Dashboard</h1>
+      <p>Universal pay-per-request API payments with x402 (Base Sepolia testnet, Base Mainnet ready)</p>
+    </div>
+    <nav aria-label="Sections">
+      <a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="spec.html">Spec &amp; sources</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a><a href="#try">Try the API</a><a href="#wallet">Wallet</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a>
+    </nav>
+    <span class="live" id="live"><span class="dot"></span><span id="liveText">connecting…</span></span>
+  </header>
+
+  <main>
+    <section class="kpis" aria-label="Key numbers">
+      <div class="card"><div class="label">Paid calls</div><div class="value" id="calls">-</div></div>
+      <div class="card"><div class="label">Earned (logged)</div><div class="value" id="earned">-</div></div>
+      <div class="card"><div class="label">Seller USDC</div><div class="value" id="balance">-</div></div>
+      <div class="card"><div class="label">Published APIs</div><div class="value" id="apisCount">-</div></div>
+      <div class="card"><div class="label">Network</div><div class="value" id="netName">-</div></div>
+      <div class="card"><div class="label">Demand tier</div><div class="value" id="tier">-</div></div>
+      <div class="card"><div class="label">On-chain receipts</div><div class="value" id="receiptsCount">-</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Live prices</h2>
+      <table><thead><tr><th>Route</th><th>Price now</th></tr></thead><tbody id="prices"><tr><td colspan="2" class="empty">Loading…</td></tr></tbody></table>
+      <p class="label" style="margin-top:.5rem">10 paid calls in 60 s = 1.5x, 30 calls = 2x.</p>
+    </section>
+
+    <section class="card">
+      <h2>Demand: paid calls per minute (last 15)</h2>
+      <div class="bars" id="bars" role="img" aria-label="Paid calls per minute"></div>
+      <p class="label" style="margin-top:.5rem">Gold bar = this minute.</p>
+    </section>
+
+    <section class="card">
+      <h2>Top buyers</h2>
+      <table><thead><tr><th>Buyer</th><th>Calls</th><th>Spent</th></tr></thead><tbody id="top"><tr><td colspan="3" class="empty">No buyers yet</td></tr></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2>By route</h2>
+      <table><thead><tr><th>Route</th><th>Calls</th><th>Earned</th></tr></thead><tbody id="routes"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody></table>
+    </section>
+
+    <section class="card wide">
+      <h2>Live payments</h2>
+      <table><thead><tr><th>Time</th><th>Route</th><th>Price</th><th>Tier</th><th>Buyer</th></tr></thead><tbody id="recent"><tr><td colspan="5" class="empty">No payments yet. Run the buyer.</td></tr></tbody></table>
+    </section>
+
+    <section class="card wide" id="try">
+      <h2>Try the API (no wallet needed)</h2>
+      <p class="label">Calling a paid route without paying shows the HTTP 402 and the decoded payment instructions.</p>
+      <div class="row">
+        <select id="tryRoute" aria-label="Route"></select>
+        <button id="tryBtn" class="primary">Call without paying</button>
+        <button id="tryFree">Free: /price</button>
+      </div>
+      <span id="tryStatus" class="badge" hidden></span>
+      <pre id="tryOut" aria-live="polite">Pick a route and press the button.</pre>
+    </section>
+
+    <section class="card" id="wallet">
+      <h2>Your wallet</h2>
+      <p class="label">Browser wallet (MetaMask, Rabby…). Read-only: this page never sends a payment.</p>
+      <div class="row"><button id="connect" class="primary">Connect wallet</button><button id="switch" hidden>Switch to Base Sepolia</button></div>
+      <table id="walletInfo" hidden>
+        <tr><th>Address</th><td class="mono" id="wAddr"></td></tr>
+        <tr><th>Network</th><td id="wNet"></td></tr>
+        <tr><th>ETH (gas)</th><td id="wEth"></td></tr>
+        <tr><th>USDC</th><td id="wUsdc"></td></tr>
+      </table>
+    </section>
+
+    <section class="card" id="verify">
+      <h2>Verify a receipt</h2>
+      <p class="label">Paste the values from <span class="mono">my-receipts.json</span>. Checked in your browser with SHA-256(nonce || body).</p>
+      <input id="vCommit" placeholder="commitment 0x…" aria-label="Commitment" />
+      <input id="vNonce" placeholder="nonce (64 hex characters)" aria-label="Nonce" />
+      <textarea id="vBody" placeholder="response body exactly as received" aria-label="Body"></textarea>
+      <div class="row"><button id="vBtn" class="primary">Verify</button><span id="vOut" class="badge" hidden></span></div>
+    </section>
+
+    <section class="card wide" id="receipts">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">On-chain receipts</h2><span class="label" id="rInfo"></span></div>
+      <table><thead><tr><th>#</th><th>Time</th><th>Route</th><th>Paid</th><th>Commitment</th></tr></thead><tbody id="rBody"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table>
+      <div class="row"><button id="rMore" hidden>Load older</button></div>
+    </section>
+
+    <section class="card wide">
+      <div class="label">Seller wallet</div>
+      <div class="mono" id="seller">-</div>
+      <p class="label" style="margin-top:.5rem">Verify real transfers on <a id="explorer" target="_blank" rel="noopener noreferrer" href="#">Base Sepolia explorer</a></p>
+    </section>
+  </main>
+
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <footer>Built with x402 + Express + viem. Testnet only.</footer>
+  <script src="config.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

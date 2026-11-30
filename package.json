@@ -1,0 +1,51 @@
+{
+  "name": "x402-paywall",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paywave - universal pay-per-request API marketplace on x402 (providers, gateway, dynamic pricing, Merkle ledger, on-chain receipts). Base Sepolia by default, Base Mainnet by configuration",
+  "scripts": {
+    "seller": "tsx seller.ts",
+    "buyer": "tsx buyer.ts",
+    "typecheck": "tsc --noEmit",
+    "agent": "tsx agent.ts",
+    "bench": "tsx bench.ts",
+    "test": "node --test test/*.test.ts",
+    "setup": "tsx setup.ts",
+    "doctor": "tsx doctor.ts",
+    "discover": "tsx discover.ts",
+    "ledger": "node ledger-cli.ts",
+    "refund": "tsx refund.ts",
+    "classdemo": "tsx classdemo.ts",
+    "demo": "node demo-server.ts",
+    "backup": "node backup.ts",
+    "preflight": "node preflight.ts",
+    "solana-wallet": "node solana-wallet.ts",
+    "smoke": "node smoke.ts",
+    "planner-check": "node planner-check.ts",
+    "test:all": "bash scripts/test-all.sh"
+  },
+  "dependencies": {
+    "@x402/core": "latest",
+    "@x402/evm": "latest",
+    "@x402/express": "latest",
+    "@x402/extensions": "latest",
+    "@x402/fetch": "latest",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "pg": "^8.13.0",
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.0.0",
+    "sharp": "^0.33.5",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "optionalDependencies": {
+    "@coinbase/x402": "latest",
+    "@solana/kit": "latest",
+    "@x402/svm": "latest"
+  }
+}

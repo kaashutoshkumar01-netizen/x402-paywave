@@ -1,0 +1,46 @@
+node_modules
+.env
+payments.json
+dist
+
+my-receipts.json
+agent-log.json
+payments.json
+bench-results.md
+ledger.json
+refunds.json
+classdemo-wallets.json
+registry.json
+disputes.json
+backups/
+.delivery-key
+
+# Python environments and caches
+.venv/
+venv/
+**/.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment secrets (keep example templates)
+.env*
+!.env.example
+!**/.env.example
+
+# Private credentials and certificates
+*.pem
+*.key
+id_rsa
+id_ed25519
+.delivery-key
+
+# Local databases and runtime data
+*.sqlite
+*.sqlite3
+*.db
+
+# Local safety backups - never publish
+*.before-*
+.gitignore.before-github-*
