@@ -61,8 +61,20 @@ if (process.env.DATABASE_URL) {
   const pg = (await import("pg")) as any;
   const Pool = pg.Pool ?? pg.default.Pool;
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: PRODUCTION && !/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined });
-  const has = await pool.query("SELECT to_regclass('public.documents') AS t");
-  if (!has.rows[0].t) { await pool.query(fs.readFileSync(path.resolve("database/schema.sql"), "utf8")); console.log("PostgreSQL: schema created"); }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('paywave-schema-v1'))");
+    await client.query(fs.readFileSync(path.resolve("database/schema.sql"), "utf8"));
+    await client.query("COMMIT");
+    console.log("PostgreSQL: schema verified");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    await pool.end();
+    throw error;
+  } finally {
+    client.release();
+  }
   store = new PgStore(pool);
   console.log("PostgreSQL: connected");
 }
