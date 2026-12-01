@@ -196,3 +196,26 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
   connectLive();
   setInterval(function () { loadStats(); loadBoard(); }, 15000); // safety-net refresh in case an event is missed (course: refetchInterval)
 })();
+
+
+// PAYWAVE_HOSTED_NETWORK_LABEL_FIX
+(() => {
+  const correct = "Local payment network: Hardhat (31338) — not connected to hosted demo";
+
+  function fixNetworkLabel() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (/Private chain\s*31338/.test(node.nodeValue)) {
+        node.nodeValue = node.nodeValue.replace(/Private chain\s*31338/g, correct);
+      }
+    }
+  }
+
+  fixNetworkLabel();
+  new MutationObserver(fixNetworkLabel).observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  });
+})();
