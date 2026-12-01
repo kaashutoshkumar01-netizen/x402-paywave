@@ -817,10 +817,111 @@ app.get("/metrics", async (req, res) => {
 app.get("/admin/alerts", ...adminOnly("ledger:read-all"), async (_req, res) => res.json({ alerts: alerts(await snapshot()) }));
 
 // ---------- Stats for the dashboard ----------
+
+// ---------- Authenticated Ubuntu payment activity synchronization ----------
+const SYNC_DOCUMENT_KEY = "ubuntu-payment-sync-v1";
+
+app.post("/internal/sync/payments", express.json({ limit: "512kb" }), async (req, res) => {
+  const secret = process.env.PAYWAVE_SYNC_SECRET;
+  const supplied = req.header("authorization") ?? "";
+
+  if (!secret || !supplied.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const expectedHash = createHash("sha256").update(secret).digest();
+  const suppliedHash = createHash("sha256").update(supplied.slice(7)).digest();
+
+  if (!expectedHash.equals(suppliedHash)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  if (!store) {
+    return res.status(503).json({ error: "Persistent PostgreSQL storage required" });
+  }
+
+  const records = req.body?.records;
+  if (!Array.isArray(records) || records.length > 5000) {
+    return res.status(400).json({ error: "Expected up to 5000 payment records" });
+  }
+
+  for (const p of records) {
+    if (
+      !p || typeof p !== "object" ||
+      typeof p.time !== "string" || !Number.isFinite(Date.parse(p.time)) ||
+      typeof p.route !== "string" || p.route.length > 500 ||
+      !Number.isSafeInteger(p.priceMicro) || p.priceMicro <= 0 ||
+      typeof p.tier !== "string" || p.tier.length > 100 ||
+      typeof p.buyer !== "string" || !/^0x[a-fA-F0-9]{40}$/.test(p.buyer)
+    ) {
+      return res.status(400).json({ error: "Invalid payment record" });
+    }
+  }
+
+  try {
+    const previous = await store.getDoc(SYNC_DOCUMENT_KEY);
+    const saved: any = previous ? JSON.parse(previous) : { records: [] };
+    if (!Array.isArray(saved.records)) throw new Error("Invalid stored sync document");
+
+    const known = new Set<string>(
+      saved.records.map((p: any) => createHash("sha256").update(JSON.stringify(p)).digest("hex"))
+    );
+
+    let added = 0;
+    for (const p of records) {
+      const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
+      if (!known.has(key)) {
+        saved.records.push({
+          time: p.time,
+          route: p.route,
+          priceMicro: p.priceMicro,
+          tier: p.tier,
+          buyer: p.buyer
+        });
+        known.add(key);
+        added++;
+      }
+    }
+
+    saved.records = saved.records.slice(-5000);
+    await store.putDoc(SYNC_DOCUMENT_KEY, JSON.stringify(saved));
+
+    return res.json({
+      ok: true,
+      received: records.length,
+      added,
+      stored: saved.records.length
+    });
+  } catch (error) {
+    console.error("[payment-sync] Storage failed:", (error as Error).message);
+    return res.status(500).json({ error: "Payment activity synchronization failed" });
+  }
+});
+
 const erc20Abi = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 
 app.get("/stats", async (_req, res) => {
   const log = readLog();
+  if (store) {
+    try {
+      const synced = await store.getDoc(SYNC_DOCUMENT_KEY);
+      if (synced) {
+        const imported = JSON.parse(synced).records;
+        if (Array.isArray(imported)) {
+          const known = new Set(log.map((p) => createHash("sha256").update(JSON.stringify(p)).digest("hex")));
+          for (const p of imported) {
+            const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
+            if (!known.has(key)) {
+              log.push(p);
+              known.add(key);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[payment-sync] Dashboard read failed:", (error as Error).message);
+    }
+  }
   const byRoute: Record<string, { calls: number; earnedMicro: number }> = {};
   let earnedMicro = 0;
   for (const p of log) {
