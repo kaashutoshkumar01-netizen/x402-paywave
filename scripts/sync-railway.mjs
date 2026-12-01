@@ -88,7 +88,7 @@ const response = await fetch(railway, {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "Authorization": \`Bearer \${secret}\`
+    "Authorization": `Bearer ${secret}`
   },
   body: JSON.stringify({ records, status })
 });
