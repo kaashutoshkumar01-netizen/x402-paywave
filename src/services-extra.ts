@@ -120,7 +120,7 @@ export function makeExtraServices(d: ExtraDeps): Service[] {
       if (!got.ok) throw new UpstreamError(got.error);
       if (!/^image\//i.test(got.contentType)) throw new UpstreamError("url must return an image");
       let res: Response;
-      try { res = await d.fetch(d.classifierUrl!.replace(/\/$/, "") + "/classify", { method: "POST", headers: { "content-type": got.contentType, ...(d.classifierToken ? { authorization: `Bearer ${d.classifierToken}` } : {}) }, body: got.body, signal: AbortSignal.timeout(15000) }); }
+      try { res = await d.fetch(d.classifierUrl!.replace(/\/$/, "") + "/classify", { method: "POST", headers: { "content-type": got.contentType, ...(d.classifierToken ? { authorization: `Bearer ${d.classifierToken}` } : {}) }, body: new Uint8Array(got.body), signal: AbortSignal.timeout(15000) }); }
       catch { throw new UpstreamError("classifier did not answer"); }
       if (res.status === 422) throw new UpstreamError("could not read that image");
       if (!res.ok) throw new UpstreamError(`classifier answered HTTP ${res.status}`);

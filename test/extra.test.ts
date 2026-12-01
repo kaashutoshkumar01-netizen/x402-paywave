@@ -12,6 +12,7 @@ function deps(over: Partial<ExtraDeps> = {}, f?: (url: string, init?: any) => Re
   return { fetch: fetchFn, net: { lookup: pub, fetch: fetchFn }, sharp: async () => { throw new Error("no sharp"); }, weatherUrl: "https://wx.example.com/forecast", ...over };
 }
 const svc = (d: ExtraDeps, path: string) => makeExtraServices(d).find((s) => s.path === path)!;
+const rejects = (promise: unknown, expected?: any): Promise<void> => assert.rejects(promise as Promise<unknown>, expected);
 
 test("weather: validation, request URL, parsing and upstream failures", async () => {
   let seen = "";
@@ -19,8 +20,8 @@ test("weather: validation, request URL, parsing and upstream failures", async ()
   assert.ok(w.validate({ city: "Atlantis" })); assert.equal(w.validate({ city: "Bengaluru" }), null); assert.equal(w.validate({ lat: "10", lng: "20" }), null);
   const out: any = await w.handler({ city: "Bengaluru" });
   assert.equal(out.temperatureC, 27.4); assert.equal(out.condition, "partly cloudy"); assert.match(seen, /latitude=12\.9716&longitude=77\.5946/);
-  await assert.rejects(svc(deps({}, () => jsonRes({}, 500)), "/v1/weather/current").handler({ city: "Delhi" }), UpstreamError);
-  await assert.rejects(svc(deps({}, () => jsonRes({ nothing: 1 })), "/v1/weather/current").handler({ city: "Delhi" }), /no current data/);
+  await rejects(svc(deps({}, () => jsonRes({}, 500)), "/v1/weather/current").handler({ city: "Delhi" }), UpstreamError);
+  await rejects(svc(deps({}, () => jsonRes({ nothing: 1 })), "/v1/weather/current").handler({ city: "Delhi" }), /no current data/);
   assert.throws(() => parseWeather({}), UpstreamError);
 });
 
@@ -37,7 +38,7 @@ test("document service: text, url and refusals", async () => {
   assert.ok(s.validate({})); assert.ok(s.validate({ url: "https://127.0.0.1/x" })); assert.equal(s.validate({ text: "long enough text" }), null);
   assert.equal(((await s.handler({ url: "https://docs.example.com/a.txt" })) as any).words, 10);
   const bin = svc(deps({}, () => new Response("x", { headers: { "content-type": "image/png" } })), "/v1/documents/analyze");
-  await assert.rejects(bin.handler({ url: "https://docs.example.com/a.png" }), /must return text/);
+  await rejects(bin.handler({ url: "https://docs.example.com/a.png" }), /must return text/);
 });
 
 test("translation: offline phrasebook and LibreTranslate-compatible upstream", async () => {
@@ -52,7 +53,7 @@ test("translation: offline phrasebook and LibreTranslate-compatible upstream", a
   assert.equal(up.validate({ text: "Hello world, how is it going", to: "es" }), null);
   const r: any = await up.handler({ text: "Hello world", to: "es" });
   assert.equal(r.translation, "Hola mundo"); assert.equal(body.u, "https://lt.example.com/translate"); assert.equal(body.b.target, "es"); assert.equal(body.b.api_key, "k");
-  await assert.rejects(svc(deps({ translateUrl: "https://lt.example.com" }, () => jsonRes({ x: 1 })), "/v1/translate").handler({ text: "hi", to: "es" }), /unexpected/);
+  await rejects(svc(deps({ translateUrl: "https://lt.example.com" }, () => jsonRes({ x: 1 })), "/v1/translate").handler({ text: "hi", to: "es" }), /unexpected/);
 });
 
 // Real sharp (found in the global node_modules when present) on a real generated image.
@@ -66,12 +67,12 @@ test("image analysis with real sharp (skipped when sharp is not installed)", { s
   const white = await sharpLib({ create: { width: 10, height: 10, channels: 3, background: "#ffffff" } }).jpeg().toBuffer();
   const b: any = await analyzeImage(white, sharpLib);
   assert.equal(b.tone, "bright"); assert.equal(b.orientation, "square");
-  await assert.rejects(analyzeImage(Buffer.from("not an image at all"), sharpLib));
+  await rejects(analyzeImage(Buffer.from("not an image at all"), sharpLib));
   // through the service, with a guarded fetch returning the image
   const img = svc(deps({ sharp: async () => sharpLib }, () => new Response(red, { headers: { "content-type": "image/png" } })), "/v1/media/analyze");
   assert.ok(img.validate({ url: "http://localhost/x.png" }));
   assert.equal(((await img.handler({ url: "https://img.example.com/r.png" })) as any).width, 40);
-  await assert.rejects(svc(deps({ sharp: async () => sharpLib }, () => new Response("<html>", { headers: { "content-type": "text/html" } })), "/v1/media/analyze").handler({ url: "https://img.example.com/x" }), UpstreamError);
+  await rejects(svc(deps({ sharp: async () => sharpLib }, () => new Response("<html>", { headers: { "content-type": "text/html" } })), "/v1/media/analyze").handler({ url: "https://img.example.com/x" }), UpstreamError);
 });
 
 // ---- Object recognition: Node service + the REAL Python classifier (skipped without python/onnxruntime) ----
@@ -88,10 +89,10 @@ test("classify service: validation, parsing and failure modes (fake classifier)"
   assert.ok(ok.validate({ url: "https://127.0.0.1/a.jpg" })); assert.equal(ok.validate({ url: "https://img.example.com/a.jpg" }), null);
   const r: any = await ok.handler({ url: "https://img.example.com/a.jpg" });
   assert.equal(r.top, "tabby"); assert.equal(r.confidence, 0.7); assert.equal(sent.u, "http://clf.local:8091/classify"); assert.equal(sent.auth, "Bearer t"); assert.equal(sent.len, 3);
-  await assert.rejects(mk(() => jsonRes({}, 500)).handler({ url: "https://img.example.com/a.jpg" }), /HTTP 500/);
-  await assert.rejects(mk(() => jsonRes({ error: "x" }, 422)).handler({ url: "https://img.example.com/a.jpg" }), /could not read/);
-  await assert.rejects(mk(() => jsonRes({ nope: 1 })).handler({ url: "https://img.example.com/a.jpg" }), /unexpected/);
-  await assert.rejects(mk(() => jsonRes({}), "text/html").handler({ url: "https://img.example.com/a.jpg" }), /must return an image/);
+  await rejects(mk(() => jsonRes({}, 500)).handler({ url: "https://img.example.com/a.jpg" }), /HTTP 500/);
+  await rejects(mk(() => jsonRes({ error: "x" }, 422)).handler({ url: "https://img.example.com/a.jpg" }), /could not read/);
+  await rejects(mk(() => jsonRes({ nope: 1 })).handler({ url: "https://img.example.com/a.jpg" }), /unexpected/);
+  await rejects(mk(() => jsonRes({}), "text/html").handler({ url: "https://img.example.com/a.jpg" }), /must return an image/);
   assert.throws(() => parsePredictions({ predictions: [{ label: 1 }] }), UpstreamError);
 });
 
@@ -108,6 +109,6 @@ test("object recognition end to end with the real MobileNetV2 server", { skip: !
     assert.match(r.predictions.map((p: any) => p.label).join(" ").toLowerCase(), /cat|tabby|lynx|tiger/);
     assert.ok(r.confidence > 0.1 && r.confidence <= 1);
     const wrongToken = svc({ ...deps(), fetch: fakeFetch, net: { lookup: pub, fetch: fakeFetch }, classifierUrl: `http://127.0.0.1:${port}`, classifierToken: "bad" }, "/v1/media/classify");
-    await assert.rejects(wrongToken.handler({ url: "https://photos.example.com/cat.jpg" }), /HTTP 401/);
+    await rejects(wrongToken.handler({ url: "https://photos.example.com/cat.jpg" }), /HTTP 401/);
   } finally { srv.kill(); }
 });

@@ -41,6 +41,7 @@ import { DisputeBook, disputeMessage } from "./src/disputes.ts";
 
 // ---------- Config ----------
 const PORT = Number(process.env.PORT ?? 4021);
+const BIND_HOST = process.env.BIND_HOST ?? "127.0.0.1";
 const payTo = process.env.SELLER_ADDRESS;
 if (!payTo || !payTo.startsWith("0x")) {
   throw new Error("Set SELLER_ADDRESS in .env (your seller wallet address)");
@@ -49,7 +50,7 @@ const DYNAMIC = (process.env.DYNAMIC_PRICING ?? "on") !== "off";
 
 // Testnet and mainnet are separate configurations (src/networks.ts). Mainnet needs CONFIRM_MAINNET=yes and a production facilitator.
 const { net, facilitatorUrl } = resolveNetwork(process.env);
-const NETWORK = net.id; // CAIP-2 id
+const NETWORK = net.id as `${string}:${string}`; // CAIP-2 id
 const USDC = net.usdc;
 const PRODUCTION = process.env.NODE_ENV === "production";
 
@@ -254,7 +255,7 @@ function buildMiddleware(): RequestHandler {
   for (const r of SERVICES) {
     routes[`GET ${r.path}`] = {
       // price is a FUNCTION: called per request with the request context (official DynamicPrice)
-      accepts: [{ scheme: "exact", price: () => primaryPrice(priceFor(r.baseMicro, currentTier())), network: NETWORK, payTo }, ...(sol ? [{ scheme: "exact", price: () => formatUsd(priceFor(r.baseMicro, currentTier())), network: sol.cfg.id, payTo: sol.payTo }] : []), ...extraAccepts(() => priceFor(r.baseMicro, currentTier()))],
+      accepts: [{ scheme: "exact", price: () => primaryPrice(priceFor(r.baseMicro, currentTier())), network: NETWORK, payTo: payTo! }, ...(sol?.payTo ? [{ scheme: "exact" as const, price: () => formatUsd(priceFor(r.baseMicro, currentTier())), network: sol.cfg.id as `${string}:${string}`, payTo: sol.payTo }] : []), ...extraAccepts(() => priceFor(r.baseMicro, currentTier()))],
       description: r.description,
       mimeType: "application/json",
     };
@@ -334,8 +335,13 @@ app.post("/ledger/seal", (_req, res) => {
 // The payer signs "paywave-refund:<entryId>:<commitment>" with the wallet that paid. We recover the signer and
 // compare it with the buyer recorded in the ledger, so only the real payer can ask. The seller key is NOT used here.
 const REFUND_FILE = path.resolve("refunds.json");
-const loadRefunds = () => RefundBook.load(fs.existsSync(REFUND_FILE) ? fs.readFileSync(REFUND_FILE, "utf8") : null);
-app.get("/refunds", (_req, res) => res.json({ refunds: loadRefunds().items.slice(-50).reverse() }));
+const loadRefunds = async () => RefundBook.load((store ? await store.getDoc("refunds") : null) ?? (fs.existsSync(REFUND_FILE) ? fs.readFileSync(REFUND_FILE, "utf8") : null));
+const saveRefunds = async (book: RefundBook) => {
+  const data = book.dump();
+  fs.writeFileSync(REFUND_FILE, data);
+  if (store) await store.putDoc("refunds", data);
+};
+app.get("/refunds", async (_req, res) => { const book = await loadRefunds(); res.json({ refunds: book.items.slice(-50).reverse() }); });
 app.post("/refunds/request", async (req, res) => {
   const { entryId, reason, signature } = (req.body ?? {}) as { entryId?: number; reason?: string; signature?: `0x${string}` };
   const found = Number.isInteger(entryId) ? ledger.proofFor(Number(entryId)) : null;
@@ -345,10 +351,10 @@ app.post("/refunds/request", async (req, res) => {
   try { signer = await recoverMessageAddress({ message: refundMessage(found.entry.id, found.entry.commitment), signature }); }
   catch { return res.status(400).json({ error: "Bad signature" }); }
   if (signer.toLowerCase() !== found.entry.buyer.toLowerCase()) return res.status(403).json({ error: "Only the wallet that paid can request this refund." });
-  const book = loadRefunds();
+  const book = await loadRefunds();
   const r = book.request(found.entry, reason, new Date().toISOString());
   if (!r.ok) return res.status(409).json({ error: r.error });
-  fs.writeFileSync(REFUND_FILE, book.dump());
+  try { await saveRefunds(book); } catch (error) { console.error("Refund persistence failed:", error); return res.status(503).json({ error: "Refund request could not be saved. Please retry." }); }
   hub.broadcast("refund", { id: r.refund.id, entryId: r.refund.entryId, status: r.refund.status });
   res.status(201).json(r.refund);
 });
@@ -600,7 +606,11 @@ app.get("/admin/audit", ...adminOnly("ledger:read-all"), (_req, res) => res.json
 // ---- Disputes: payer opens (signed), provider responds, admin decides. Approval creates a refund request. ----
 const DISPUTE_FILE = path.resolve("disputes.json");
 const loadDisputes = async () => DisputeBook.load((store ? await store.getDoc("disputes") : null) ?? (fs.existsSync(DISPUTE_FILE) ? fs.readFileSync(DISPUTE_FILE, "utf8") : null));
-const saveDisputes = (b: DisputeBook) => { fs.writeFileSync(DISPUTE_FILE, b.dump()); store?.putDoc("disputes", b.dump()).catch(dbErr("disputes")); };
+const saveDisputes = async (b: DisputeBook) => {
+  const data = b.dump();
+  fs.writeFileSync(DISPUTE_FILE, data);
+  if (store) await store.putDoc("disputes", data);
+};
 app.get("/disputes", async (_req, res) => res.json({ disputes: (await loadDisputes()).items.slice(-50).reverse().map(DisputeBook.publicView) }));
 app.post("/disputes", jsonOnly, async (req, res) => {
   const { entryId, reason, signature } = (req.body ?? {}) as { entryId?: number; reason?: string; signature?: `0x${string}` };
@@ -615,7 +625,8 @@ app.post("/disputes", jsonOnly, async (req, res) => {
   const apiId = found.entry.route.startsWith("/gw/") ? found.entry.route.slice(4) : null;
   const r = book.open(found.entry, apiId, reason, new Date().toISOString());
   if (!r.ok) return res.status(409).json({ error: r.error });
-  saveDisputes(book);
+  try { await saveDisputes(book); }
+  catch (error) { console.error("Dispute persistence failed:", error); return res.status(503).json({ error: "Dispute could not be saved. Please retry." }); }
   registry.audit.push({ time: new Date().toISOString(), actor: found.entry.buyer, action: "dispute-open", target: `dispute-${r.value.id}` }); saveRegistry();
   hub.broadcast("dispute", { id: r.value.id, status: r.value.status });
   res.status(201).json(DisputeBook.publicView(r.value));
@@ -630,20 +641,31 @@ app.post("/provider/disputes/:id/respond", jsonOnly, need("api:manage-own"), asy
   if (!d || !own) return res.status(404).json({ error: "Dispute not found for your APIs" });
   const r = book.respond(d.id, String(req.body?.text ?? ""), new Date().toISOString());
   if (!r.ok) return res.status(400).json({ error: r.error });
-  saveDisputes(book); res.json(DisputeBook.publicView(r.value));
+  try { await saveDisputes(book); }
+  catch (error) { console.error("Dispute persistence failed:", error); return res.status(503).json({ error: "Dispute response could not be saved. Please retry." }); }
+  res.json(DisputeBook.publicView(r.value));
 });
 app.post("/admin/disputes/:id/decide", jsonOnly, ...adminOnly("api:approve"), async (req, res) => {
   const book = await loadDisputes(); const adminId = (req as any).user.id;
   const approve = req.body?.approve === true;
   const r = book.decide(Number(req.params.id), approve, adminId, String(req.body?.note ?? ""), new Date().toISOString());
   if (!r.ok) return res.status(400).json({ error: r.error });
-  saveDisputes(book);
-  registry.audit.push({ time: new Date().toISOString(), actor: adminId, action: approve ? "dispute-approve" : "dispute-reject", target: `dispute-${r.value.id}` }); saveRegistry();
   let refund: unknown = null;
-  if (approve) { // the owner then pays it with: npm run refund -- pay <id>
-    const found = ledger.proofFor(r.value.entryId);
-    if (found) { const rb = loadRefunds(); const q = rb.request(found.entry, `dispute #${r.value.id} approved`, new Date().toISOString()); if (q.ok) { fs.writeFileSync(REFUND_FILE, rb.dump()); refund = q.refund; } }
+  try {
+    await saveDisputes(book);
+    if (approve) { // the owner then pays it with: npm run refund -- pay <id>
+      const found = ledger.proofFor(r.value.entryId);
+      if (found) {
+        const rb = await loadRefunds();
+        const q = rb.request(found.entry, `dispute #${r.value.id} approved`, new Date().toISOString());
+        if (q.ok) { await saveRefunds(rb); refund = q.refund; }
+      }
+    }
+  } catch (error) {
+    console.error("Dispute decision persistence failed:", error);
+    return res.status(503).json({ error: "Dispute decision or refund request could not be fully saved. Please check the dispute before retrying." });
   }
+  registry.audit.push({ time: new Date().toISOString(), actor: adminId, action: approve ? "dispute-approve" : "dispute-reject", target: `dispute-${r.value.id}` }); saveRegistry();
   res.json({ ok: true, status: r.value.status, refundRequest: refund });
 });
 
@@ -668,7 +690,9 @@ function gatewayPaywall(api: RegisteredApi): RequestHandler {
   const key = `${api.id}|${api.priceMicro}|${api.wallet}`;
   let mw = gwCache.get(key);
   if (!mw) {
-    mw = paymentMiddleware({ [`GET /gw/${api.id}`]: { accepts: [{ scheme: "exact", price: primaryPrice(api.priceMicro), network: NETWORK, payTo: api.wallet }], description: api.name, mimeType: "application/json" } }, resourceServer) as RequestHandler;
+    const routes: Parameters<typeof paymentMiddleware>[0] = {};
+    routes[`GET /gw/${api.id}`] = { accepts: [{ scheme: "exact", price: primaryPrice(api.priceMicro), network: NETWORK, payTo: api.wallet }], description: api.name, mimeType: "application/json" };
+    mw = paymentMiddleware(routes, resourceServer) as RequestHandler;
     if (gwCache.size > 500) gwCache.clear();
     gwCache.set(key, mw);
   }
@@ -836,7 +860,7 @@ app.get("/stats", async (_req, res) => {
 
 app.use(express.static(path.resolve("public")));
 
-app.listen(PORT, "0.0.0.0", () => {
+app.listen(PORT, BIND_HOST, () => {
   console.log(`Paywave universal seller [${net.name}]: http://localhost:${PORT}   (dashboard at /)`);
   console.log(`Dynamic pricing: ${DYNAMIC ? "on" : "off"}   On-chain receipts: ${receiptsEnabled ? "on" : "off"}`);
   for (const p of priceTable(currentTier())) console.log(`  GET ${p.path}  ${formatUsd(p.micro)}`);

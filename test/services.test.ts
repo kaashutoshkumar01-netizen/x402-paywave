@@ -23,7 +23,7 @@ test("luhn and iban", () => {
 test("validate rejects bad input before payment", () => {
   const v = findService("/v1/data/validate")!;
   assert.match(v.validate({ type: "nope", value: "x" })!, /type must be/);
-  assert.equal(v.handler({ type: "email", value: "a@b.co" }).valid, true);
+  assert.equal((v.handler({ type: "email", value: "a@b.co" }) as { valid: boolean }).valid, true);
   assert.equal((v.handler({ type: "email", value: "not an email" }) as any).valid, false);
 });
 test("convert", () => {

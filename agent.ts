@@ -30,6 +30,7 @@ const goals: Goal[] = [
 
 const { signer, fetchWithPayment: pay } = createPayer(key as `0x${string}`, guard, process.env.MAX_PER_CALL_USD ?? "0.02");
 
+if (!signer) throw new Error("Agent payer wallet could not be initialized.");
 const log: unknown[] = [];
 console.log(`Agent wallet: ${signer.address}`);
 

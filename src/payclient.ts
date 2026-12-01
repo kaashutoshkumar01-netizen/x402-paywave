@@ -22,7 +22,7 @@ export function createPayer(privateKey: `0x${string}` | undefined, guard: Spendi
     spendControls: {
       maxAmountPerPayment: `$${maxPerCallUsd}`,
       allowedAssets: process.env.LOCAL_USDC ? [{
-        network: process.env.NETWORK || "eip155:31338",
+        network: (process.env.NETWORK || "eip155:31338") as `${string}:${string}`,
         asset: process.env.LOCAL_USDC,
         maxAmountPerPayment: String(Math.floor(Number(maxPerCallUsd) * 1000000)),
       }] : [],
