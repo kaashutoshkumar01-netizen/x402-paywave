@@ -841,8 +841,35 @@ app.post("/internal/sync/payments", express.json({ limit: "512kb" }), async (req
   }
 
   const records = req.body?.records;
+  const status = req.body?.status;
   if (!Array.isArray(records) || records.length > 5000) {
     return res.status(400).json({ error: "Expected up to 5000 payment records" });
+  }
+
+  if (status !== undefined) {
+    const expectedUsdc = (process.env.LOCAL_USDC || USDC).toLowerCase();
+    if (
+      !status || typeof status !== "object" ||
+      status.chainId !== 31338 ||
+      typeof status.connected !== "boolean" ||
+      typeof status.sellerAddress !== "string" ||
+      !/^0x[a-fA-F0-9]{40}$/.test(status.sellerAddress) ||
+      status.sellerAddress.toLowerCase() !== String(payTo).toLowerCase() ||
+      typeof status.usdcAddress !== "string" ||
+      !/^0x[a-fA-F0-9]{40}$/.test(status.usdcAddress) ||
+      status.usdcAddress.toLowerCase() !== expectedUsdc ||
+      typeof status.checkedAt !== "string" ||
+      !Number.isFinite(Date.parse(status.checkedAt)) ||
+      (status.connected && (
+        typeof status.sellerUsdcBalance !== "string" ||
+        !/^(0|[0-9]+)(\.[0-9]+)?$/.test(status.sellerUsdcBalance) ||
+        !Number.isFinite(Number(status.sellerUsdcBalance)) ||
+        Number(status.sellerUsdcBalance) < 0
+      )) ||
+      (!status.connected && status.sellerUsdcBalance !== null)
+    ) {
+      return res.status(400).json({ error: "Invalid local network status" });
+    }
   }
 
   for (const p of records) {
@@ -899,6 +926,10 @@ app.post("/internal/sync/payments", express.json({ limit: "512kb" }), async (req
     saved.records = uniqueRecords.slice(-5000);
     await store.putDoc(SYNC_DOCUMENT_KEY, JSON.stringify(saved));
 
+    if (status !== undefined) {
+      await store.putDoc("ubuntu-network-status-v1", JSON.stringify(status));
+    }
+
     return res.json({
       ok: true,
       received: records.length,
@@ -945,6 +976,25 @@ app.get("/stats", async (_req, res) => {
   }
 
   let usdcBalance: string | null = null;
+  let localNetworkStatus: any = null;
+
+  if (store) {
+    try {
+      const rawStatus = await store.getDoc("ubuntu-network-status-v1");
+      if (rawStatus) {
+        const snapshot = JSON.parse(rawStatus);
+        const ageMs = Date.now() - Date.parse(snapshot.checkedAt);
+        const fresh = Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 150000;
+        localNetworkStatus = { ...snapshot, fresh };
+        if (DEMO_MODE && snapshot.connected === true && fresh) {
+          usdcBalance = snapshot.sellerUsdcBalance;
+        }
+      }
+    } catch (error) {
+      console.error("[payment-sync] Network status read failed:", (error as Error).message);
+    }
+  }
+
   if (!DEMO_MODE) {
     try {
       const raw = await publicClient.readContract({
@@ -976,6 +1026,7 @@ app.get("/stats", async (_req, res) => {
     totalEarnedUsd: earnedMicro / 1_000_000,
     byRoute,
     usdcBalance,
+    localNetworkStatus,
     tier: tier.name,
     multiplierPct: tier.multiplierPct,
     prices: priceTable(tier).map((p) => ({ path: p.path, usd: p.micro / 1_000_000, netUsd: netAfterFee(p.micro, FEE_MICRO) / 1_000_000 })),

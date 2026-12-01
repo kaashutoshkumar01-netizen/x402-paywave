@@ -34,7 +34,11 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
     $("calls").textContent = s.totalCalls;
     $("earned").textContent = "$" + s.totalEarnedUsd.toFixed(4);
     if ($("apisCount")) $("apisCount").textContent = (s.publishedApis == null ? "-" : s.publishedApis) + " APIs, " + (s.providers || 0) + " providers";
-    if ($("netName")) $("netName").textContent = s.network || "-";
+    var ns = s.localNetworkStatus;
+    var networkReady = !!(ns && ns.connected && ns.fresh && ns.chainId === 31338);
+    if ($("netName")) $("netName").textContent = networkReady
+      ? "Hardhat (31338) · Connected via Ubuntu sync"
+      : "Hardhat (31338) · Awaiting fresh Ubuntu sync";
     $("tier").textContent = s.tier + " (" + s.multiplierPct + "%)";
     $("receiptsCount").textContent = s.receiptsEnabled ? (s.onChainReceipts == null ? "n/a" : s.onChainReceipts) : "off";
     $("balance").textContent = s.usdcBalance === null ? "n/a" : Number(s.usdcBalance).toFixed(4);
@@ -43,7 +47,9 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
     if (explorer) {
       explorer.removeAttribute("href");
       explorer.removeAttribute("target");
-      explorer.textContent = "Payment verification: Available on the local Hardhat network only (not connected to hosted demo).";
+      explorer.textContent = networkReady
+        ? "Hardhat 31338 is connected on Ubuntu. Railway displays the latest authenticated status snapshot; payment execution remains on Ubuntu."
+        : "Waiting for a fresh Ubuntu Hardhat 31338 status snapshot. Hosted payment settlement remains disabled.";
       explorer.setAttribute("aria-disabled", "true");
     }
     fill($("prices"), s.prices.map(function (p) { return [[p.path], ["$" + p.usd.toFixed(4)]]; }), 2, "No routes");
