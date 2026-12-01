@@ -1,82 +1,99 @@
-
 (() => {
-  if (document.getElementById("pw-direct-pay-widget")) return;
-  const railway = location.hostname.endsWith(".up.railway.app");
+  if (document.getElementById("paywave-auto-pay")) return;
+
   const box = document.createElement("section");
-  box.id = "pw-direct-pay-widget";
-  box.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:99999;background:#101827;color:#fff;border:1px solid #42516a;border-radius:14px;padding:16px;width:min(340px,calc(100vw - 52px));box-shadow:0 8px 32px #0008;font:14px system-ui";
+  box.id = "paywave-auto-pay";
+  box.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:99999;background:#111827;color:white;padding:18px;border:1px solid #475569;border-radius:14px;width:310px;box-shadow:0 8px 30px #0008;font:14px Arial";
   box.innerHTML = `
-    <div style="font-weight:700;font-size:17px;margin-bottom:10px">Paywave · ${railway ? "Railway" : "Ubuntu"} Pay Now</div>
-    <label style="display:block;margin-bottom:6px">API route</label>
-    <select id="pw-route" style="width:100%;padding:9px;margin-bottom:9px;border-radius:7px">
+    <div style="font-size:17px;font-weight:bold;margin-bottom:12px">Paywave · Pay Now</div>
+    <label>API route</label>
+    <select id="pw-route" style="width:100%;padding:8px;margin:5px 0 10px">
       <option value="/v1/data/validate">Data validation</option>
       <option value="/v1/data/stats">Data statistics</option>
     </select>
-    <label style="display:block;margin-bottom:6px">Query (optional)</label>
-    <input id="pw-query" placeholder="type=email&value=demo@example.com" style="box-sizing:border-box;width:100%;padding:9px;margin-bottom:10px;border-radius:7px;border:0">
-    <button id="pw-pay" style="width:100%;padding:11px;background:#19a875;color:white;border:0;border-radius:8px;font-weight:700;cursor:pointer">Pay Now</button>
-    <div id="pw-result" style="margin-top:10px;overflow-wrap:anywhere;line-height:1.5">Payment uses the existing local Hardhat 31338 wallet.</div>
-    <button id="pw-close" style="margin-top:8px;background:transparent;color:#cbd5e1;border:0;cursor:pointer">Close</button>`;
+    <div id="pw-validation-fields">
+      <label>Validation type</label>
+      <select id="pw-type" style="width:100%;padding:8px;margin:5px 0 10px">
+        <option>email</option><option>url</option><option>ipv4</option>
+        <option>uuid</option><option>json</option><option>evm_address</option>
+        <option>iban</option><option>card_luhn</option>
+      </select>
+      <label>Value to validate</label>
+      <input id="pw-value" value="ada@example.com" style="box-sizing:border-box;width:100%;padding:8px;margin:5px 0 10px">
+    </div>
+    <button id="pw-pay" style="width:100%;padding:11px;background:#16a34a;color:white;border:0;border-radius:8px;font-weight:bold;cursor:pointer">Pay Now</button>
+    <div id="pw-result" style="margin-top:12px;overflow-wrap:anywhere;line-height:1.5">Payment uses the existing local Hardhat 31338 wallet.</div>
+    <button id="pw-close" style="margin-top:10px;background:transparent;color:#cbd5e1;border:0;cursor:pointer">Close</button>
+  `;
   document.body.appendChild(box);
-  const result = box.querySelector("#pw-result");
-  const pay = box.querySelector("#pw-pay");
-  box.querySelector("#pw-close").onclick = () => box.remove();
 
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  pay.onclick = async () => {
-    if (!confirm("Start a payment using the configured Paywave buyer wallet?")) return;
-    pay.disabled = true;
-    result.textContent = "Starting payment…";
+  const $ = id => document.getElementById(id);
+  const result = $("pw-result");
+  const button = $("pw-pay");
+  const railway = location.hostname.endsWith(".up.railway.app");
+
+  $("pw-close").onclick = () => box.remove();
+  $("pw-route").onchange = () => {
+    $("pw-validation-fields").style.display =
+      $("pw-route").value === "/v1/data/validate" ? "block" : "none";
+  };
+
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  button.onclick = async () => {
+    button.disabled = true;
+    result.textContent = "Creating payment request...";
+    const path = $("pw-route").value;
+    const query = path === "/v1/data/validate"
+      ? { type: $("pw-type").value, value: $("pw-value").value.trim() }
+      : {};
+
+    if (path === "/v1/data/validate" && !query.value) {
+      result.textContent = "Enter a value to validate.";
+      button.disabled = false;
+      return;
+    }
+
     try {
-      const route = box.querySelector("#pw-route").value;
-      const raw = box.querySelector("#pw-query").value.trim();
-      const query = {};
-      if (raw) {
-        for (const [k,v] of new URLSearchParams(raw)) query[k] = v;
-      }
+      const createUrl = railway ? "/payment-requests" : "/admin/local-payments";
+      const created = await fetch(createUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ path, query })
+      });
+      const initial = await created.json();
+      if (!created.ok) throw new Error(initial.error || initial.message || "Request creation failed");
 
-      let response, data;
-      if (railway) {
-        response = await fetch("/payment-requests", {
-          method: "POST", headers: {"Content-Type":"application/json"},
-          body: JSON.stringify({path:route, query})
-        });
-      } else {
-        response = await fetch("/admin/local-payments", {
-          method: "POST", credentials:"same-origin",
-          headers: {"Content-Type":"application/json"},
-          body: JSON.stringify({path:route, query})
-        });
-      }
-      data = await response.json();
-      if (!response.ok) throw Error(data.error || `HTTP ${response.status}`);
-      const id = data.id || data.request?.id;
-      if (!id) throw Error("Server did not return a payment request ID");
-      result.textContent = `Request ${id} created. Waiting for payment…`;
+      const id = initial.id || initial.request?.id;
+      if (!id) throw new Error("Server did not return a payment request ID.");
 
-      for (let i=0; i<90; i++) {
+      result.textContent = "Status: pending — waiting for automatic Ubuntu payment execution.";
+
+      for (let i = 0; i < 90; i++) {
         await sleep(2000);
-        const url = railway ? `/payment-requests/${encodeURIComponent(id)}` :
-          `/admin/local-payments/${encodeURIComponent(id)}`;
-        const statusResponse = await fetch(url, {credentials:"same-origin"});
-        const state = await statusResponse.json();
-        if (!statusResponse.ok) throw Error(state.error || "Could not retrieve payment status");
-        const item = state.request || state;
+        const endpoint = railway
+          ? `/payment-requests/${encodeURIComponent(id)}`
+          : `/admin/local-payments/${encodeURIComponent(id)}`;
+
+        const response = await fetch(endpoint, { credentials: "same-origin" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not retrieve payment status");
+
+        const item = data.request || data;
         const status = item.localStatus || item.status || "pending";
-        result.innerHTML = `Status: <b>${status}</b><br>` +
-          (item.message || item.message === "" ? String(item.message) : "Payment is being processed.");
-        if (item.transactionHash) {
-          const hash = document.createElement("div");
-          hash.style.cssText = "margin-top:8px;word-break:break-all";
-          hash.textContent = "Transaction: " + item.transactionHash;
-          result.appendChild(hash);
-        }
-        if (["paid","failed","rejected","expired","payment_failed","payment_uncertain"].includes(status)) break;
+        const tx = item.transactionHash || item.txHash || "";
+        result.textContent = `Status: ${status}\n` +
+          (tx ? `Transaction: ${tx}` : (item.message || "Payment is being processed."));
+
+        if (status === "paid" || status === "failed" ||
+            status === "rejected" || status === "expired" ||
+            status === "payment_failed" || status === "payment_uncertain") break;
       }
-    } catch (e) {
-      result.textContent = "Payment error: " + (e.message || e);
+    } catch (error) {
+      result.textContent = `Error: ${error.message}`;
     } finally {
-      pay.disabled = false;
+      button.disabled = false;
     }
   };
 })();
