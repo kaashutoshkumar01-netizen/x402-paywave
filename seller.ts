@@ -863,27 +863,40 @@ app.post("/internal/sync/payments", express.json({ limit: "512kb" }), async (req
     const saved: any = previous ? JSON.parse(previous) : { records: [] };
     if (!Array.isArray(saved.records)) throw new Error("Invalid stored sync document");
 
-    const known = new Set<string>(
-      saved.records.map((p: any) => createHash("sha256").update(JSON.stringify(p)).digest("hex"))
-    );
+    const recordKey = (p: any) => JSON.stringify([
+      p.time, p.route, p.priceMicro, p.tier, String(p.buyer).toLowerCase()
+    ]);
+
+    const uniqueRecords: any[] = [];
+    const known = new Set<string>();
+
+    for (const p of saved.records) {
+      const key = recordKey(p);
+      if (!known.has(key)) {
+        known.add(key);
+        uniqueRecords.push(p);
+      }
+    }
 
     let added = 0;
     for (const p of records) {
-      const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
+      const clean = {
+        time: p.time,
+        route: p.route,
+        priceMicro: p.priceMicro,
+        tier: p.tier,
+        buyer: p.buyer
+      };
+      const key = recordKey(clean);
+
       if (!known.has(key)) {
-        saved.records.push({
-          time: p.time,
-          route: p.route,
-          priceMicro: p.priceMicro,
-          tier: p.tier,
-          buyer: p.buyer
-        });
         known.add(key);
+        uniqueRecords.push(clean);
         added++;
       }
     }
 
-    saved.records = saved.records.slice(-5000);
+    saved.records = uniqueRecords.slice(-5000);
     await store.putDoc(SYNC_DOCUMENT_KEY, JSON.stringify(saved));
 
     return res.json({
