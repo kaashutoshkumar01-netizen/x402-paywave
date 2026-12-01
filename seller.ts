@@ -266,7 +266,7 @@ function buildMiddleware(): RequestHandler {
   return paymentMiddleware(routes, resourceServer) as RequestHandler;
 }
 
-const paywall = buildMiddleware();
+const paywall: RequestHandler | null = DEMO_MODE ? null : buildMiddleware();
 
 const app = express();
 app.set("trust proxy", 1);
@@ -425,7 +425,7 @@ if (DEMO_MODE) {
     error: "Payments are disabled on the hosted demo. Use the local Hardhat seller for payment tests."
   }));
 } else {
-  app.use(paywall);
+  if (paywall) app.use(paywall);
 }
 
 // ---------- Paid routes (only reached after payment is verified) ----------
