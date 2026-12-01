@@ -43,7 +43,7 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
     if (explorer) {
       explorer.removeAttribute("href");
       explorer.removeAttribute("target");
-      explorer.textContent = "Private Hardhat payment verification is available locally only";
+      explorer.textContent = "Payment verification: Available on the local Hardhat network only (not connected to hosted demo).";
       explorer.setAttribute("aria-disabled", "true");
     }
     fill($("prices"), s.prices.map(function (p) { return [[p.path], ["$" + p.usd.toFixed(4)]]; }), 2, "No routes");
