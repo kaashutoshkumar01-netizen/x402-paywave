@@ -818,6 +818,213 @@ app.get("/admin/alerts", ...adminOnly("ledger:read-all"), async (_req, res) => r
 
 // ---------- Stats for the dashboard ----------
 
+
+// ---------- Railway Pay Now requests (requests only; never settles payments) ----------
+const RAILWAY_PAYMENT_REQUESTS_KEY = "railway-payment-requests-v1";
+type RailwayRequestStatus = "pending" | "approved" | "rejected" | "processing" | "paid" | "failed" | "expired";
+
+const paymentRequestLimiter = makeLimiter("payment-requests", 5, 60_000);
+
+function paymentRequestAuthorized(req: express.Request): boolean {
+  const secret = process.env.PAYWAVE_SYNC_SECRET;
+  const supplied = req.header("authorization") ?? "";
+  if (!secret || !supplied.startsWith("Bearer ")) return false;
+  const expected = createHash("sha256").update(secret).digest();
+  const actual = createHash("sha256").update(supplied.slice(7)).digest();
+  return expected.equals(actual);
+}
+
+async function mutateRailwayPaymentRequests<T>(fn: (requests: any[]) => Promise<T> | T): Promise<T> {
+  if (!store) throw new Error("PostgreSQL is required for payment requests");
+  const raw = await store.getDoc(RAILWAY_PAYMENT_REQUESTS_KEY);
+  const doc: any = raw ? JSON.parse(raw) : { requests: [] };
+  if (!Array.isArray(doc.requests)) throw new Error("Invalid payment-request storage");
+  const result = await fn(doc.requests);
+  await store.putDoc(RAILWAY_PAYMENT_REQUESTS_KEY, JSON.stringify(doc));
+  return result;
+}
+
+function publicPaymentRequest(r: any) {
+  return {
+    id: r.id,
+    path: r.path,
+    query: r.query,
+    amountMicro: r.amountMicro,
+    amountUsd: r.amountUsd,
+    status: r.status,
+    createdAt: r.createdAt,
+    expiresAt: r.expiresAt,
+    updatedAt: r.updatedAt ?? null,
+    transactionHash: r.transactionHash ?? null,
+    message: r.message ?? null
+  };
+}
+
+// Public Railway endpoint: create a request, never execute a payment here.
+app.post("/payment-requests", async (req, res) => {
+  if (!DEMO_MODE) return res.status(404).json({ error: "Hosted payment requests are available on the Railway demo only." });
+  if (!store) return res.status(503).json({ error: "Payment-request storage is unavailable." });
+  if (!(await paymentRequestLimiter.allow(ipKey(req), Date.now()))) {
+    return res.status(429).json({ error: "Too many payment requests. Try again later." });
+  }
+
+  const path = req.body?.path;
+  const inputQuery = req.body?.query ?? {};
+  if (typeof path !== "string" || !inputQuery || typeof inputQuery !== "object" || Array.isArray(inputQuery)) {
+    return res.status(400).json({ error: "A valid API path and query object are required." });
+  }
+
+  const service = SERVICES.find((item) => item.path === path);
+  if (!service) return res.status(400).json({ error: "This API route is not available for payment requests." });
+
+  const entries = Object.entries(inputQuery);
+  if (entries.length > 12) return res.status(400).json({ error: "Too many query parameters." });
+
+  const query: Record<string, string> = {};
+  for (const [key, value] of entries) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key) ||
+        !["string", "number", "boolean"].includes(typeof value)) {
+      return res.status(400).json({ error: "Invalid query parameter." });
+    }
+    const text = String(value);
+    if (text.length > 200 || /[\u0000-\u001f\u007f]/.test(text)) {
+      return res.status(400).json({ error: "Query parameter is too long or contains invalid characters." });
+    }
+    query[key] = text;
+  }
+
+  const params = new URLSearchParams(query);
+  const target = path + (params.size ? `?${params.toString()}` : "");
+  if (target.length > 1200) return res.status(400).json({ error: "Request is too long." });
+
+  const tier = currentTier();
+  const amountMicro = priceFor(service.baseMicro, tier);
+  if (!Number.isSafeInteger(amountMicro) || amountMicro <= 0) {
+    return res.status(503).json({ error: "The API price is currently unavailable." });
+  }
+
+  const now = Date.now();
+  const request = {
+    id: newToken(18),
+    path,
+    query,
+    target,
+    amountMicro,
+    amountUsd: (amountMicro / 1_000_000).toFixed(6),
+    status: "pending" as RailwayRequestStatus,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 10 * 60_000).toISOString(),
+    requesterIpHash: createHash("sha256").update(ipKey(req)).digest("hex").slice(0, 16)
+  };
+
+  try {
+    await mutateRailwayPaymentRequests((requests) => {
+      requests.push(request);
+      if (requests.length > 5000) requests.splice(0, requests.length - 5000);
+    });
+    return res.status(201).json({
+      ok: true,
+      message: "Payment request created. Payment requires approval on the Ubuntu machine.",
+      request: publicPaymentRequest(request)
+    });
+  } catch (error) {
+    console.error("[payment-requests] Creation failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not save the payment request." });
+  }
+});
+
+// Public status lookup: exposes request status, never credentials or internal metadata.
+app.get("/payment-requests/:id", async (req, res) => {
+  if (!store) return res.status(503).json({ error: "Request storage unavailable." });
+  try {
+    const result = await mutateRailwayPaymentRequests((requests) => {
+      const found = requests.find((item) => item.id === req.params.id);
+      return found ? publicPaymentRequest(found) : null;
+    });
+    return result ? res.json({ request: result }) : res.status(404).json({ error: "Request not found." });
+  } catch (error) {
+    console.error("[payment-requests] Status lookup failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not read request status." });
+  }
+});
+
+// Ubuntu poller: authenticated retrieval of pending requests.
+app.get("/internal/payment-requests/pending", async (req, res) => {
+  if (!paymentRequestAuthorized(req)) return res.status(401).json({ error: "Unauthorized" });
+  if (!store) return res.status(503).json({ error: "Request storage unavailable." });
+  try {
+    const pending = await mutateRailwayPaymentRequests((requests) => {
+      const now = Date.now();
+      for (const item of requests) {
+        if (item.status === "pending" && Date.parse(item.expiresAt) <= now) {
+          item.status = "expired";
+          item.updatedAt = new Date(now).toISOString();
+        }
+      }
+      return requests
+        .filter((item) => item.status === "pending")
+        .slice(0, 50)
+        .map((item) => ({ ...publicPaymentRequest(item), target: item.target }));
+    });
+    return res.json({ ok: true, requests: pending });
+  } catch (error) {
+    console.error("[payment-requests] Pending retrieval failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not retrieve pending requests." });
+  }
+});
+
+// Ubuntu poller: authenticated status updates.
+app.post("/internal/payment-requests/:id/status", async (req, res) => {
+  if (!paymentRequestAuthorized(req)) return res.status(401).json({ error: "Unauthorized" });
+  if (!store) return res.status(503).json({ error: "Request storage unavailable." });
+
+  const nextStatus = req.body?.status as RailwayRequestStatus;
+  const allowed: RailwayRequestStatus[] = ["approved", "rejected", "processing", "paid", "failed", "expired"];
+  if (!allowed.includes(nextStatus)) return res.status(400).json({ error: "Invalid request status." });
+
+  const transactionHash = req.body?.transactionHash;
+  if (transactionHash !== undefined &&
+      (typeof transactionHash !== "string" || !/^0x[a-fA-F0-9]{64}$/.test(transactionHash))) {
+    return res.status(400).json({ error: "Invalid transaction hash." });
+  }
+  if (nextStatus === "paid" && typeof transactionHash !== "string") {
+    return res.status(400).json({ error: "A transaction hash is required for paid status." });
+  }
+
+  try {
+    const result = await mutateRailwayPaymentRequests((requests) => {
+      const item = requests.find((entry) => entry.id === req.params.id);
+      if (!item) return { error: "not_found" };
+
+      const transitions: Record<string, string[]> = {
+        pending: ["approved", "rejected", "expired"],
+        approved: ["processing", "rejected", "failed"],
+        processing: ["paid", "failed"]
+      };
+      if (!(transitions[item.status] ?? []).includes(nextStatus)) {
+        return { error: "invalid_transition", currentStatus: item.status };
+      }
+
+      item.status = nextStatus;
+      item.updatedAt = new Date().toISOString();
+      if (transactionHash) item.transactionHash = transactionHash;
+      if (typeof req.body?.message === "string") {
+        item.message = req.body.message.slice(0, 200);
+      }
+      return { ok: true, request: publicPaymentRequest(item) };
+    });
+
+    if ("error" in result) {
+      const status = result.error === "not_found" ? 404 : 409;
+      return res.status(status).json(result);
+    }
+    return res.json(result);
+  } catch (error) {
+    console.error("[payment-requests] Status update failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not update request status." });
+  }
+});
+
 // ---------- Authenticated Ubuntu payment activity synchronization ----------
 const SYNC_DOCUMENT_KEY = "ubuntu-payment-sync-v1";
 
