@@ -1270,6 +1270,182 @@ app.get("/stats", async (_req, res) => {
   });
 });
 
+
+// ADMIN_LOCAL_PAYMENT_REQUESTS: local Ubuntu review only; never executes payments.
+const LOCAL_PAYMENT_REQUESTS_FILE = path.resolve("data/railway-payment-requests.json");
+
+function readLocalPaymentRequests(): any[] {
+  try {
+    const value = JSON.parse(fs.readFileSync(LOCAL_PAYMENT_REQUESTS_FILE, "utf8"));
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalPaymentRequests(value: any[]) {
+  fs.mkdirSync(path.dirname(LOCAL_PAYMENT_REQUESTS_FILE), { recursive: true });
+  const tmp = LOCAL_PAYMENT_REQUESTS_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, LOCAL_PAYMENT_REQUESTS_FILE);
+}
+
+app.get("/admin/payment-requests", ...adminOnly("api:approve"), (_req, res) => {
+  const requests = readLocalPaymentRequests().map((r: any) => ({
+    id: r.id,
+    path: r.path,
+    query: r.query,
+    amountMicro: r.amountMicro,
+    amountUsd: r.amountUsd,
+    status: r.localStatus || r.status,
+    createdAt: r.createdAt,
+    expiresAt: r.expiresAt,
+    receivedAt: r.receivedAt
+  }));
+  res.json({ requests, paymentExecutionEnabled: false });
+});
+
+app.post("/admin/payment-requests/:id/review", jsonOnly, ...adminOnly("api:approve"), async (req, res) => {
+  const action = req.body?.action;
+  if (action !== "approve" && action !== "reject") {
+    return res.status(400).json({ error: "Action must be approve or reject" });
+  }
+
+  const requests = readLocalPaymentRequests();
+  const index = requests.findIndex((r: any) => r.id === req.params.id);
+  if (index < 0) return res.status(404).json({ error: "Request not found" });
+
+  const request = requests[index];
+  if ((request.localStatus || "awaiting_review") !== "awaiting_review") {
+    return res.status(409).json({ error: "Request has already been reviewed" });
+  }
+  if (!request.expiresAt || Date.parse(request.expiresAt) <= Date.now()) {
+    request.localStatus = "expired";
+    writeLocalPaymentRequests(requests);
+    return res.status(410).json({ error: "Request has expired" });
+  }
+
+  const nextStatus = action === "approve" ? "approved" : "rejected";
+  const secret = process.env.PAYWAVE_SYNC_SECRET;
+  if (!secret) return res.status(503).json({ error: "Railway sync authentication is not configured" });
+
+  try {
+    const remote = await fetch(
+      `https://x402-paywave-production.up.railway.app/internal/payment-requests/${encodeURIComponent(request.id)}/status`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${secret}`
+        },
+        body: JSON.stringify({
+          status: nextStatus,
+          message: action === "approve"
+            ? "Admin approved; local payment execution is not enabled yet."
+            : "Rejected by Ubuntu administrator."
+        }),
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+    const result = await remote.json().catch(() => ({}));
+    if (!remote.ok) {
+      return res.status(502).json({ error: result.error || `Railway returned HTTP ${remote.status}` });
+    }
+
+    request.localStatus = nextStatus;
+    request.reviewedAt = new Date().toISOString();
+    writeLocalPaymentRequests(requests);
+    return res.json({
+      ok: true,
+      id: request.id,
+      status: nextStatus,
+      paymentExecuted: false,
+      message: "Review saved. No blockchain payment was executed."
+    });
+  } catch (error) {
+    return res.status(502).json({ error: "Could not update Railway request status" });
+  }
+});
+
+
+// LOCAL_DIRECT_PAY_NOW: Ubuntu dashboard direct payment, no review/approval queue.
+const LOCAL_DIRECT_PAY_NOW = true;
+
+app.post("/admin/local-payments", jsonOnly, ...adminOnly("api:approve"), async (req, res) => {
+  try {
+    const route = String(req.body?.path || "");
+    const query = req.body?.query && typeof req.body.query === "object" ? req.body.query : {};
+    const service = SERVICES.find((x: any) => x.path === route);
+    if (!service) return res.status(400).json({ error: "API route is not allowlisted" });
+
+    for (const [k, v] of Object.entries(query)) {
+      if (!/^[a-zA-Z0-9_-]{1,40}$/.test(k) ||
+          typeof v !== "string" || v.length > 200 ||
+          /[\r\n]/.test(v)) {
+        return res.status(400).json({ error: "Invalid query parameters" });
+      }
+    }
+
+    const price = priceTable(currentTier()).find((x: any) => x.path === route)?.micro;
+    if (typeof price !== "number" || !Number.isSafeInteger(price) || price <= 0 || price > 20000)
+      return res.status(400).json({ error: "Price exceeds the $0.02 payment limit" });
+
+    const { randomUUID } = await import("node:crypto");
+    const id = randomUUID();
+    const file = path.resolve("data/railway-payment-requests.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    let requests: any[] = [];
+    try {
+      requests = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (!Array.isArray(requests)) requests = [];
+    } catch {}
+
+    const item = {
+      id, path: route, query, amountMicro: price,
+      amountUsd: price / 1000000,
+      status: "pending", localStatus: "awaiting_review",
+      source: "local", createdAt: new Date().toISOString(),
+      receivedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+    };
+    requests.push(item);
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(requests, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+
+    const { spawn } = await import("node:child_process");
+    const child = spawn(process.execPath, ["scripts/execute-railway-payments.mjs"], {
+      cwd: process.cwd(), env: process.env, shell: false,
+      detached: true, stdio: "ignore"
+    });
+    child.unref();
+
+    return res.status(202).json({
+      ok: true, id, status: "processing",
+      amountMicro: price, message: "Local payment execution started."
+    });
+  } catch (e) {
+    console.error("[local-pay-now]", (e as Error).message);
+    return res.status(500).json({ error: "Could not start local payment" });
+  }
+});
+
+app.get("/admin/local-payments/:id", ...adminOnly("api:approve"), (req, res) => {
+  const file = path.resolve("data/railway-payment-requests.json");
+  try {
+    const requests = JSON.parse(fs.readFileSync(file, "utf8"));
+    const item = requests.find((x: any) => x.id === req.params.id && x.source === "local");
+    if (!item) return res.status(404).json({ error: "Payment not found" });
+    return res.json({
+      id: item.id, status: item.localStatus || item.status,
+      transactionHash: item.transactionHash || null,
+      message: item.message || null, amountMicro: item.amountMicro
+    });
+  } catch {
+    return res.status(404).json({ error: "Payment not found" });
+  }
+});
+
 app.use(express.static(path.resolve("public")));
 
 app.listen(PORT, BIND_HOST, () => {
