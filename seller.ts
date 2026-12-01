@@ -42,6 +42,7 @@ import { DisputeBook, disputeMessage } from "./src/disputes.ts";
 // ---------- Config ----------
 const PORT = Number(process.env.PORT ?? 4021);
 const BIND_HOST = process.env.BIND_HOST ?? "127.0.0.1";
+const DEMO_MODE = process.env.DEMO_MODE === "on";
 const payTo = process.env.SELLER_ADDRESS;
 if (!payTo || !payTo.startsWith("0x")) {
   throw new Error("Set SELLER_ADDRESS in .env (your seller wallet address)");
@@ -149,7 +150,7 @@ const jsonRpc = (url: string) => async (method: string, params: unknown[]) => {
 };
 // Private chain (NETWORK=eip155:<LOCAL_CHAIN_ID>): the SDK has no default token there, so the price is sent as {amount, asset, extra}.
 let localDomain: { name: string; version: string } | null = null;
-if (net.local) {
+if (net.local && !DEMO_MODE) {
   const d = await readTokenDomain(jsonRpc(process.env.RPC_URL || net.rpcDefault), net.usdc); // stops startup if the node or MockUSDC address is wrong
   localDomain = { name: d.name, version: d.version };
   console.log(`PRIVATE CHAIN ${NETWORK}: token ${net.usdc} ("${d.name}" v${d.version}), facilitator ${facilitatorUrl}. Test money only.`);
@@ -268,7 +269,10 @@ function buildMiddleware(): RequestHandler {
 const paywall = buildMiddleware();
 
 const app = express();
-app.set("trust proxy", 1); // behind Render/Railway/Nginx so req.ip is the real client
+app.set("trust proxy", 1);
+app.use("/verify-tx", (_req, res, next) => DEMO_MODE
+  ? res.status(503).json({ error: "Blockchain transaction verification is disabled on the hosted demo." })
+  : next()); // behind Render/Railway/Nginx so req.ip is the real client
 
 // Security headers + CORS (lets a static dashboard hosted elsewhere call this API; set CORS_ORIGIN to that site).
 const CORS_ORIGIN = process.env.CORS_ORIGIN ?? "*";
@@ -387,7 +391,7 @@ app.post("/verify", (req, res) => {
 });
 
 // Optional task escrow (contracts/TaskEscrow.sol). Testnet only: the contract is not audited. The verifier key is DEDICATED (not the payTo wallet).
-if (process.env.ESCROW_ADDRESS) {
+if (process.env.ESCROW_ADDRESS && !DEMO_MODE) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(process.env.ESCROW_ADDRESS)) throw new Error("ESCROW_ADDRESS must be an 0x address");
   if (net.production) throw new Error("ESCROW_ADDRESS is set on a mainnet network. TaskEscrow is not audited: testnet only.");
   const vk = process.env.ESCROW_VERIFIER_PRIVATE_KEY;
@@ -416,7 +420,13 @@ for (const svc of SERVICES) {
 }
 
 // The paywall: every /v1 route below needs a valid payment.
-app.use(paywall);
+if (DEMO_MODE) {
+  app.use("/v1", (_req, res) => res.status(503).json({
+    error: "Payments are disabled on the hosted demo. Use the local Hardhat seller for payment tests."
+  }));
+} else {
+  app.use(paywall);
+}
 
 // ---------- Paid routes (only reached after payment is verified) ----------
 // Shared by built-in services and the provider gateway: log the payment, commit to the exact response, add a ledger entry.
@@ -699,6 +709,9 @@ function gatewayPaywall(api: RegisteredApi): RequestHandler {
   return mw;
 }
 app.get("/gw/:id", (req, res, next) => {
+  if (DEMO_MODE) return res.status(503).json({
+    error: "Provider API payments are disabled on the hosted demo."
+  });
   const api = registry.published().find((a) => a.id === req.params.id);
   if (!api) return res.status(404).json({ error: "API not found or not published" });
   (req as any).gwApi = api;
@@ -818,16 +831,18 @@ app.get("/stats", async (_req, res) => {
   }
 
   let usdcBalance: string | null = null;
-  try {
-    const raw = await publicClient.readContract({
-      address: USDC,
-      abi: erc20Abi,
-      functionName: "balanceOf",
-      args: [payTo as `0x${string}`],
-    });
-    usdcBalance = formatUnits(raw, 6);
-  } catch {
-    usdcBalance = null; // RPC hiccup: dashboard still works
+  if (!DEMO_MODE) {
+    try {
+      const raw = await publicClient.readContract({
+        address: USDC,
+        abi: erc20Abi,
+        functionName: "balanceOf",
+        args: [payTo as `0x${string}`],
+      });
+      usdcBalance = formatUnits(raw, 6);
+    } catch {
+      usdcBalance = null;
+    }
   }
 
   const tier = currentTier();
@@ -836,6 +851,8 @@ app.get("/stats", async (_req, res) => {
     usdcAddress: USDC,
     network: net.name,
     networkId: NETWORK,
+    mode: DEMO_MODE ? "hosted-demo" : "payment-enabled",
+    paymentsEnabled: !DEMO_MODE,
     networks: [net.name, ...extraNets.map((n) => n.name), ...(sol ? [sol.cfg.name] : [])],
     explorer: net.explorer,
     sellerUrl: addressUrl(NETWORK, payTo as string),
