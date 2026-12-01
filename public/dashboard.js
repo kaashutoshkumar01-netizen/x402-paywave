@@ -39,7 +39,13 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
     $("receiptsCount").textContent = s.receiptsEnabled ? (s.onChainReceipts == null ? "n/a" : s.onChainReceipts) : "off";
     $("balance").textContent = s.usdcBalance === null ? "n/a" : Number(s.usdcBalance).toFixed(4);
     $("seller").textContent = s.seller;
-    $("explorer").href = "https://sepolia.basescan.org/address/" + s.seller;
+    const explorer = $("explorer");
+    if (explorer) {
+      explorer.removeAttribute("href");
+      explorer.removeAttribute("target");
+      explorer.textContent = "Private Hardhat payment verification is available locally only";
+      explorer.setAttribute("aria-disabled", "true");
+    }
     fill($("prices"), s.prices.map(function (p) { return [[p.path], ["$" + p.usd.toFixed(4)]]; }), 2, "No routes");
     var routes = Object.keys(s.byRoute).map(function (r) { return [[r], [String(s.byRoute[r].calls)], [usd(s.byRoute[r].earnedMicro)]]; });
     fill($("routes"), routes, 3, "No paid calls yet");
