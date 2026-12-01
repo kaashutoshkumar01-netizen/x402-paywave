@@ -927,7 +927,30 @@ app.post("/internal/sync/payments", express.json({ limit: "512kb" }), async (req
     await store.putDoc(SYNC_DOCUMENT_KEY, JSON.stringify(saved));
 
     if (status !== undefined) {
-      await store.putDoc("ubuntu-network-status-v1", JSON.stringify(status));
+      const statusKey = "ubuntu-network-status-v1";
+      let mergedStatus = { ...status };
+
+      try {
+        const previousRaw = await store.getDoc(statusKey);
+        if (previousRaw) {
+          const previous = JSON.parse(previousRaw);
+          for (const key of [
+            "receiptsEnabled",
+            "onChainReceipts",
+            "receiptLogAddress",
+            "latestOnChainReceipt",
+            "receiptSource"
+          ]) {
+            if (mergedStatus[key] == null && previous[key] != null) {
+              mergedStatus[key] = previous[key];
+            }
+          }
+        }
+      } catch (error) {
+        console.warn("Could not merge previous Ubuntu status:", error);
+      }
+
+      await store.putDoc(statusKey, JSON.stringify(mergedStatus));
     }
 
     return res.json({
