@@ -40,7 +40,7 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
       ? "Hardhat (31338) · Connected via Ubuntu sync"
       : "Hardhat (31338) · Awaiting fresh Ubuntu sync";
     $("tier").textContent = s.tier + " (" + s.multiplierPct + "%)";
-    $("receiptsCount").textContent = s.receiptsEnabled ? (s.onChainReceipts == null ? "n/a" : s.onChainReceipts) : "off";
+    $("receiptsCount").textContent = (s.receiptsEnabled ?? s.localNetworkStatus?.receiptsEnabled) ? ((s.onChainReceipts ?? s.localNetworkStatus?.onChainReceipts) == null ? "n/a" : (s.onChainReceipts ?? s.localNetworkStatus?.onChainReceipts)) : "off";
     $("balance").textContent = s.usdcBalance === null ? "n/a" : Number(s.usdcBalance).toFixed(4);
     $("seller").textContent = s.seller;
     const explorer = $("explorer");
