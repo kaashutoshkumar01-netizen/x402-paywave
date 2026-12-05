@@ -1,13 +1,32 @@
-// Compile ReceiptLog.sol with solc-js and deploy with viem. Prints the address to put in ../.env as RECEIPT_LOG_ADDRESS.
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readFileSync, writeFileSync } from "node:fs";
 import "dotenv/config";
-import { createWalletClient, createPublicClient, http, formatEther } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { baseSepolia } from "viem/chains";
+import {
+  createWalletClient, createPublicClient, http, defineChain, formatEther
+} from "viem";
+import solc from "solc";
 
-const require = createRequire(import.meta.url);
-const solc = require("solc");
+const rpc = process.env.LOCAL_RPC || "http://127.0.0.1:8545";
+const chainId = Number(process.env.LOCAL_CHAIN_ID || 31338);
+
+if (chainId !== 31338) throw new Error("Safety stop: expected private Hardhat chain 31338.");
+
+const chain = defineChain({
+  id: chainId,
+  name: "Private Hardhat",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: [rpc] } }
+});
+
+const seller = process.env.SELLER_ADDRESS;
+if (!seller) throw new Error("SELLER_ADDRESS is missing from .env.");
+const account = seller;
+
+const pub = createPublicClient({ chain, transport: http(rpc) });
+const wallet = createWalletClient({ account, chain, transport: http(rpc) });
+
+const actualChain = await pub.getChainId();
+if (actualChain !== 31338) throw new Error(`Wrong RPC chain: ${actualChain}`);
+
 const source = readFileSync(new URL("../ReceiptLog.sol", import.meta.url), "utf8");
 const input = {
   language: "Solidity",
@@ -16,27 +35,49 @@ const input = {
     optimizer: { enabled: true, runs: 500 },
     viaIR: true,
     evmVersion: "cancun",
-    outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } },
-  },
+    outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
+  }
 };
-const out = JSON.parse(solc.compile(JSON.stringify(input)));
-const errors = (out.errors ?? []).filter((e) => e.severity === "error");
-if (errors.length) { console.error(errors.map((e) => e.formattedMessage).join("\n")); process.exit(1); }
-const c = out.contracts["ReceiptLog.sol"].ReceiptLog;
+const output = JSON.parse(solc.compile(JSON.stringify(input)));
+const errors = (output.errors || []).filter(e => e.severity === "error");
+if (errors.length) throw new Error(errors.map(e => e.formattedMessage).join("\n"));
 
-const key = process.env.DEPLOYER_PRIVATE_KEY;
-if (!key) { console.error("Run `npm run wallet` first, then fund the address from a Base Sepolia faucet."); process.exit(1); }
-const account = privateKeyToAccount(key);
-const pub = createPublicClient({ chain: baseSepolia, transport: http() });
-const wallet = createWalletClient({ account, chain: baseSepolia, transport: http() });
+const contract = output.contracts["ReceiptLog.sol"].ReceiptLog;
+const balance = await pub.getBalance({ address: account });
+if (balance === 0n) throw new Error("Seller wallet has no Hardhat ETH for deployment gas.");
 
-const balance = await pub.getBalance({ address: account.address });
-console.log("Deployer:", account.address, "balance:", formatEther(balance), "ETH");
-if (balance === 0n) { console.error("Balance is 0. Fund the deployer first."); process.exit(1); }
+console.log("Network: Private Hardhat", actualChain);
+console.log("Seller wallet:", account);
+console.log("Hardhat ETH balance:", formatEther(balance));
 
-const hash = await wallet.deployContract({ abi: c.abi, bytecode: `0x${c.evm.bytecode.object}` });
-console.log("tx https://sepolia.basescan.org/tx/" + hash);
+const hash = await wallet.deployContract({
+  abi: contract.abi,
+  bytecode: `0x${contract.evm.bytecode.object}`
+});
 const receipt = await pub.waitForTransactionReceipt({ hash });
-console.log("ReceiptLog deployed at", receipt.contractAddress, "(block", receipt.blockNumber + ")");
-console.log("\nAdd to x402-paywall/.env:\nRECEIPT_LOG_ADDRESS=" + receipt.contractAddress);
-console.log("The seller key (SELLER_PRIVATE_KEY) must be the SAME wallet as this deployer, because only the owner can record receipts.");
+if (receipt.status !== "success" || !receipt.contractAddress) {
+  throw new Error("ReceiptLog deployment failed.");
+}
+
+const address = receipt.contractAddress;
+const owner = await pub.readContract({
+  address, abi: contract.abi, functionName: "owner"
+});
+if (owner.toLowerCase() !== account.toLowerCase()) {
+  throw new Error("Deployed contract owner does not match seller wallet.");
+}
+
+const envPath = ".env";
+let env = readFileSync(envPath, "utf8");
+const setting = `RECEIPT_LOG_ADDRESS=${address}`;
+if (/^RECEIPT_LOG_ADDRESS=.*$/m.test(env)) {
+  env = env.replace(/^RECEIPT_LOG_ADDRESS=.*$/m, setting);
+} else {
+  env += `\n${setting}\n`;
+}
+writeFileSync(envPath, env);
+
+console.log("ReceiptLog deployed:", address);
+console.log("Deployment block:", receipt.blockNumber.toString());
+console.log("Contract owner verified:", owner);
+console.log("RECEIPT_LOG_ADDRESS saved in .env");

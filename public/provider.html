@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Paywave Provider Console</title><link rel="stylesheet" href="dashboard.css" />
+<title>Paywave Provider Console</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
 <style>form.f{display:grid;gap:.5rem;max-width:520px}label{display:grid;gap:.2rem;font-size:.9rem}input,select,textarea{padding:.5rem;border-radius:8px;border:1px solid #2a4a4a;background:transparent;color:inherit;font:inherit}.msg{min-height:1.2rem}.sm{font-size:.82rem;word-break:break-all}</style></head>
-<body><header><div><h1>Provider Console</h1><p>Register your API and get paid per request, straight to your wallet</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a></nav></header>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Provider Console</h1><p>Register your API and get paid per request, straight to your wallet</p></div></div>
 <main class="page">
 <section class="card" id="authBox"><h2>Account</h2>
   <p id="who" class="label">Checking session...</p>
@@ -63,4 +63,5 @@ function loadAdmin(){call("GET","/admin/apis").then(function(d){var m=$("admin")
   if(!d.apis.length)m.append(el("p",{className:"empty",textContent:"Nothing to review."}))}).catch(function(){})}
 refresh();
 })();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

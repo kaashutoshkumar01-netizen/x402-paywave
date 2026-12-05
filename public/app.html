@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Paywave Developer Console</title><link rel="stylesheet" href="dashboard.css" />
+<title>Paywave Developer Console</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
 <link rel="manifest" href="manifest.webmanifest" /><meta name="theme-color" content="#062b2b" /><link rel="icon" href="icon-192.png" /><link rel="apple-touch-icon" href="icon-192.png" />
 <style>form.f{display:grid;gap:.5rem;max-width:560px}label{display:grid;gap:.2rem;font-size:.9rem}input,select{padding:.5rem;border-radius:8px;border:1px solid #2a4a4a;background:transparent;color:inherit;font:inherit}pre{white-space:pre-wrap;word-break:break-word}</style></head>
-<body><header><div><h1>Developer Console</h1><p>API explorer: see the price, the 402 response and how to pay</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a></nav></header>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Developer Console</h1><p>API explorer: see the price, the 402 response and how to pay</p></div></div>
 <main class="page">
 <section class="card"><h2>API Explorer</h2>
   <form class="f" id="f"><label>API<select id="sel"></select></label><div id="fields"></div><div class="row"><button type="submit">Ask without paying</button></div></form>
@@ -35,4 +35,5 @@ $("f").onsubmit=function(e){e.preventDefault();$("out").textContent="Asking...";
     return r.text().then(function(t){$("out").textContent="HTTP "+r.status+"\n"+(d||t).slice(0,2500)})}).catch(function(){$("out").textContent="Could not reach the server."})};
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
 })();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Paywave API docs</title><link rel="stylesheet" href="dashboard.css" /></head>
-<body><header><div><h1>Paywave API docs</h1><p>Routes, live prices and ready-to-copy commands</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="spec.html">Spec &amp; sources</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a></nav></header>
+<title>Paywave API docs</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Paywave API docs</h1><p>Routes, live prices and ready-to-copy commands</p></div></div>
 <main class="page">
   <section class="card"><h2>Free routes</h2>
     <table><thead><tr><th>Route</th><th>What it does</th></tr></thead><tbody id="free"></tbody></table></section>
@@ -33,4 +33,5 @@ fetch(API+"/price").then(function(r){return r.json()}).then(function(d){var p=do
   btn.onclick=function(){var q=EX[x.path]||"";navigator.clipboard&&navigator.clipboard.writeText("curl -i \""+base+x.path+q+"\"")};c.appendChild(btn);tr.append(a,b,c);p.appendChild(tr)})})
  .catch(function(){document.getElementById("paid").innerHTML='<tr><td colspan="3" class="empty">Could not load prices. Is the seller running?</td></tr>'});
 document.getElementById("copyCmd").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(document.getElementById("cmd").textContent);var c=document.getElementById("copied");c.hidden=false;setTimeout(function(){c.hidden=true},1500)};})();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

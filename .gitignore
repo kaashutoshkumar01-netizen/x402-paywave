@@ -44,3 +44,5 @@ id_ed25519
 # Local safety backups - never publish
 *.before-*
 .gitignore.before-github-*
+data/payment-budget.json
+data/railway-payment-requests.json

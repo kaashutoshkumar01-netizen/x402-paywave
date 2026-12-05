@@ -7,3 +7,4 @@ COPY . .
 ENV PORT=4021
 EXPOSE 4021
 CMD ["npx", "tsx", "seller.ts"]
+ENV BIND_HOST=0.0.0.0

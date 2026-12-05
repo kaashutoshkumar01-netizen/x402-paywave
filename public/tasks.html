@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Paywave Tasks</title><link rel="stylesheet" href="dashboard.css" />
+<title>Paywave Tasks</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
 <style>textarea,input{width:100%;box-sizing:border-box;background:transparent;color:inherit;border:1px solid #2a4a4a;border-radius:8px;padding:.6rem;font:inherit}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.6rem 0}.step{border-left:3px solid #2a8a8a;padding:.3rem .8rem;margin:.4rem 0}.ex button{margin:.2rem .3rem .2rem 0}pre{white-space:pre-wrap;word-break:break-word}</style></head>
-<body><header><div><h1>Tasks</h1><p>Describe what you need. Paywave plans which services to use and what it costs, before you pay anything.</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a></nav></header>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Tasks</h1><p>Describe what you need. Paywave plans which services to use and what it costs, before you pay anything.</p></div></div>
 <main class="page">
 <section class="card"><h2>1. Describe the outcome</h2>
 <label for="intent">What do you need?</label><textarea id="intent" rows="3" maxlength="1000" placeholder="e.g. how far is Mumbai from London"></textarea>
@@ -46,4 +46,5 @@ $("verify").onclick=function(){
   fetch(base+"/tasks/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(r)}).then(function(x){return x.json()}).then(function(j){$("vres").textContent=j.error?j.error:j.valid?"Valid: signed by this server (key "+j.keyId+")":"INVALID: not signed by this server, or it was changed"}).catch(function(){$("vres").textContent="Could not reach the seller."});
 };
 })();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

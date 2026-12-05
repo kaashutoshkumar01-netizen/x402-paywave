@@ -1,33 +1,38 @@
-# Deploy the seller API on Render (render.com). Testnet by default. For mainnet read docs/DEPLOYMENT.md first.
+# Paywave free testing deployment - Base Sepolia only.
 services:
-  # Image recognition sidecar (optional). Private service: only paywave-seller can reach it.
-  - type: pserv
-    name: paywave-classifier
-    runtime: docker
-    dockerfilePath: ./classifier/Dockerfile
-    dockerContext: ./classifier
   - type: web
     name: paywave-seller
     runtime: docker
-    plan: starter            # the free plan sleeps and has an ephemeral disk: use a paid plan + database for real use
+    plan: free
     healthCheckPath: /health
     envVars:
-      - { key: NODE_ENV, value: production }
-      - { key: NETWORK, value: "eip155:84532" }       # eip155:8453 = mainnet (also needs FACILITATOR_URL + CONFIRM_MAINNET)
-      - { key: SELLER_ADDRESS, sync: false }
-      - { key: SESSION_SECRET, generateValue: true }
-      - { key: ADMIN_EMAIL, sync: false }
-      - { key: FACILITATOR_URL, sync: false }
-      - { key: CONFIRM_MAINNET, sync: false }
-      - { key: RPC_URL, sync: false }
-      - { key: CORS_ORIGIN, value: "*" }
-      - { key: DYNAMIC_PRICING, value: "on" }
-      - { key: CLASSIFIER_URL, fromService: { type: pserv, name: paywave-classifier, property: hostport } }
-      - { key: DATABASE_URL, fromDatabase: { name: paywave-db, property: connectionString } }
-      - { key: REDIS_URL, sync: false }           # from a Render Key Value instance
-      - { key: METRICS_TOKEN, generateValue: true }
-      - { key: MAIL_WEBHOOK_URL, sync: false }
-      - { key: PUBLIC_URL, sync: false }
+      - key: NODE_ENV
+        value: production
+      - key: NETWORK
+        value: eip155:84532
+      - key: SELLER_ADDRESS
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: FACILITATOR_URL
+        sync: false
+      - key: RPC_URL
+        sync: false
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: DYNAMIC_PRICING
+        value: "on"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paywave-db
+          property: connectionString
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: PUBLIC_URL
+        sync: false
+
 databases:
   - name: paywave-db
-    plan: basic-256mb
+    plan: free

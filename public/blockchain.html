@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Blockchain role and live ledger</title><link rel="stylesheet" href="dashboard.css" />
+<title>Blockchain role and live ledger</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
 <style>
 .page{max-width:68rem;margin:0 auto;padding:1rem;display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
 .page .card{overflow-x:auto}
@@ -20,7 +20,7 @@ select,input,button{font:inherit}button{cursor:pointer}
 .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.5rem 0}
 ol.lst{padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem;color:var(--text)}
 </style></head>
-<body><header><div><h1>Where the blockchain plays a role</h1><p>Money, receipts and an audit ledger you can check yourself</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="spec.html">Spec &amp; sources</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a></nav></header>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Where the blockchain plays a role</h1><p>Money, receipts and an audit ledger you can check yourself</p></div></div>
 <main class="page">
 
 <section class="card"><h2>Three places the blockchain is used</h2>
@@ -60,7 +60,7 @@ ol.lst{padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem;color:var(--t
 <ol class="lst">
 <li>Start the seller with <code>DEMO_MODE=on</code> and open this page on the projector.</li>
 <li>Each student runs <code>npm run buyer</code> with their own throwaway test wallet (or one person uses the Developer console). Blocks appear here live.</li>
-<li>Click a block, then "Prove" on one entry: the gold and blue boxes are the Merkle proof path to the root.</li>
+<li>Click a block, then "Prove" on one entry: the green and blue boxes are the Merkle proof path to the root.</li>
 <li>Press "Tamper with a record": the block turns red and every later block link fails. Reset restores it.</li>
 <li>No terminal for each student? Run <code>npm run classdemo -- fund 10</code> then <code>npm run classdemo -- run 2</code> (10 throwaway wallets pay on their own), or let students open the wallet app (dapp/) with MetaMask.</li>
 <li>Hosted demo payments are disabled. Payment transactions can be demonstrated only on the private local Hardhat network.</li>
@@ -142,4 +142,5 @@ function loadRefunds(){j("/refunds").then(function(d){var b=$("rf");b.textConten
 loadRefunds();setInterval(loadRefunds,15000);
 load();setInterval(function(){if(!tampered)load()},15000);
 })();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

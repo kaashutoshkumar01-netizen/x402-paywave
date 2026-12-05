@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Receipt explorer</title><link rel="stylesheet" href="dashboard.css" /></head>
-<body><header><div><h1>Receipt explorer</h1><p>Every paid call recorded on Base Sepolia, with proof checking</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="spec.html">Spec &amp; sources</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a></nav></header>
+<title>Receipt explorer</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Receipt explorer</h1><p>Every paid call recorded on Base Sepolia, with proof checking</p></div></div>
 <main class="page">
   <section class="card">
     <div class="row"><input id="q" placeholder="Filter by route or buyer…" aria-label="Filter" style="max-width:18rem" /><button id="csv">Download CSV</button><button id="more">Load older</button><span class="label" id="info"></span></div>
@@ -34,4 +34,5 @@ $("chk").onclick=function(){var v=$("c").value.trim().toLowerCase(),r=$("res");r
  if(hit){r.textContent="Found: receipt #"+hit.index+" at "+new Date(hit.time).toLocaleString();r.className="badge b-ok"}
  else{r.textContent=next===0?"Not on-chain":"Not in loaded rows; load older";r.className="badge b-bad"}};
 load();})();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

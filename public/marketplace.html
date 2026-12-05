@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Paywave API Marketplace</title><link rel="stylesheet" href="dashboard.css" />
+<title>Paywave API Marketplace</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
 <style>.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.8rem}.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}.chip{border:1px solid #2a4a4a;background:transparent;color:inherit;border-radius:999px;padding:.25rem .7rem;cursor:pointer}.chip[aria-pressed=true]{background:#0b6e6e;color:#fff}.price{font-size:1.25rem;font-weight:700}.sm{font-size:.82rem;opacity:.8;word-break:break-all}input[type=search]{width:100%;padding:.5rem;border-radius:8px}</style></head>
-<body><header><div><h1>API Marketplace</h1><p>Pay per request in USDC. No accounts, API keys or subscriptions for buyers.</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a></nav></header>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>API Marketplace</h1><p>Pay per request in USDC. No accounts, API keys or subscriptions for buyers.</p></div></div>
 <main class="page">
 <section class="card"><input id="q" type="search" placeholder="Search APIs (validation, weather, currency...)" aria-label="Search APIs"><div class="chips" id="chips" role="group" aria-label="Categories"></div><p class="label" id="net"></p></section>
 <section class="grid" id="grid" aria-live="polite"></section>
@@ -36,4 +36,5 @@ function chips(){var c=document.getElementById("chips");c.textContent="";
 fetch(API+"/marketplace").then(function(r){return r.json()}).then(function(d){data=d;document.getElementById("net").textContent="Network: "+d.network+" · "+d.apis.length+" APIs";chips();render();document.getElementById("q").oninput=render})
  .catch(function(){document.getElementById("grid").append(el("p",{className:"empty",textContent:"Could not load the marketplace. Is the seller running?"}))});
 })();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

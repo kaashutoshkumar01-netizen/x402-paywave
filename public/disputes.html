@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Paywave Disputes</title><link rel="stylesheet" href="dashboard.css" />
+<title>Paywave Disputes</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
 <style>form.f{display:grid;gap:.5rem;max-width:520px}label{display:grid;gap:.2rem;font-size:.9rem}input,textarea{padding:.5rem;border-radius:8px;border:1px solid #2a4a4a;background:transparent;color:inherit;font:inherit}.sm{font-size:.85rem;word-break:break-word}</style></head>
-<body><header><div><h1>Disputes</h1><p>Paid for something that did not work? Ask for a refund. Only the paying wallet can open a dispute.</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a></nav></header>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Disputes</h1><p>Paid for something that did not work? Ask for a refund. Only the paying wallet can open a dispute.</p></div></div>
 <main class="page">
 <section class="card"><h2>Open a dispute</h2>
   <p class="label">Find the entry number on the Blockchain page (ledger entries). Within 30 days. You sign a message with the wallet that paid; no gas, no transaction.</p>
@@ -41,4 +41,5 @@ $("f").onsubmit=function(e){e.preventDefault();var id=Number($("eid").value);$("
   }).then(function(sig){return call("POST","/disputes",{entryId:id,reason:$("why").value,signature:sig})}).then(function(){$("msg").textContent="Dispute opened.";$("f").reset();load()}).catch(function(x){$("msg").textContent=x.message||"Cancelled"})};
 load();
 })();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>

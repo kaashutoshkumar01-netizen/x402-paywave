@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>How Paywave works</title><link rel="stylesheet" href="dashboard.css" /></head>
-<body><header><div><h1>How Paywave works</h1><p>The x402 pay-per-request flow, step by step</p></div><nav aria-label="Pages"><a href="index.html">Dashboard</a><a href="blockchain.html">Blockchain &amp; security</a><a href="how.html">How it works</a><a href="spec.html">Spec &amp; sources</a><a href="docs.html">API docs</a><a href="receipts.html">Receipts</a><a href="tasks.html">Tasks</a><a href="marketplace.html">Marketplace</a><a href="provider.html">Provider</a><a href="disputes.html">Disputes</a><a href="app.html">Developer console</a></nav></header>
+<title>How Paywave works</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>How Paywave works</h1><p>The x402 pay-per-request flow, step by step</p></div></div>
 <main class="page">
   <section class="card">
     <div class="row"><button id="play" class="primary">Play the flow</button><button id="reset">Reset</button><span class="label">Step 1 makes a real call to this server; the rest explain what a paying client does.</span></div>
@@ -35,4 +35,5 @@ function step(i){if(i>=lis.length)return;on(i);
   document.getElementById("o1").textContent="GET /v1/data/validate -> "+r.status}).catch(function(){var o=document.getElementById("o2");o.hidden=false;o.textContent="Could not reach the seller."});}
  timer=setTimeout(function(){step(i+1)},i===1?2200:1500)}
 document.getElementById("play").onclick=function(){reset();step(0)};document.getElementById("reset").onclick=reset;})();
-</script></body></html>
+</script><script src="icons.js"></script>
+</body></html>
