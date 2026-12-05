@@ -17,7 +17,7 @@
   <div class="appwrap">
     <aside class="side" id="side" aria-label="Sections">
       <a class="brand" href="#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
-      <h3>Main</h3><nav aria-label="Main"><a href="#/dashboard" data-route="dashboard"><i data-ic="dashboard"></i>Dashboard</a><a href="#/how" data-route="how"><i data-ic="book"></i>How it works</a><a href="#/docs" data-route="docs"><i data-ic="code"></i>API docs</a><a href="#/receipts" data-route="receipts"><i data-ic="receipt"></i>Receipts</a><a href="#/marketplace" data-route="marketplace"><i data-ic="store"></i>Marketplace</a><a href="#/provider" data-route="provider"><i data-ic="users"></i>Provider</a><a href="#/disputes" data-route="disputes"><i data-ic="scale"></i>Disputes</a><a href="#/app" data-route="app"><i data-ic="terminal"></i>Developer console</a></nav><h3>More</h3><nav aria-label="More"><a href="#/blockchain" data-route="blockchain"><i data-ic="chain"></i>Blockchain &amp; security</a><a href="#/spec" data-route="spec"><i data-ic="file"></i>Spec &amp; sources</a><a href="#/tasks" data-route="tasks"><i data-ic="tasks"></i>Tasks</a><a href="#/requests" data-route="requests"><i data-ic="inbox"></i>Ubuntu requests</a></nav>
+      <h3>Main</h3><nav aria-label="Main"><a href="#/dashboard" data-route="dashboard"><i data-ic="dashboard"></i>Dashboard</a><a href="#/how" data-route="how"><i data-ic="book"></i>How it works</a><a href="#/docs" data-route="docs"><i data-ic="code"></i>API docs</a><a href="#/receipts" data-route="receipts"><i data-ic="receipt"></i>Receipts</a><a href="#/marketplace" data-route="marketplace"><i data-ic="store"></i>Marketplace</a><a href="#/provider" data-route="provider"><i data-ic="users"></i>Provider</a><a href="#/disputes" data-route="disputes"><i data-ic="scale"></i>Disputes</a><a href="#/app" data-route="app"><i data-ic="terminal"></i>Developer console</a></nav><h3>More</h3><nav aria-label="More"><a href="#/blockchain" data-route="blockchain"><i data-ic="chain"></i>Blockchain &amp; security</a><a href="#/spec" data-route="spec"><i data-ic="file"></i>Spec &amp; sources</a><a href="#/tasks" data-route="tasks"><i data-ic="tasks"></i>Tasks</a></nav>
       <div class="state"><b><span class="pill-dot" id="stDot"></span><span id="stText">Checking…</span></b><span id="stNet">Hardhat (31338)</span></div>
     </aside>
     <div class="main">
@@ -36,8 +36,8 @@
   <script src="icons.js"></script>
   <script>
   (function(){
-    var LABEL={'home': 'Home', 'dashboard': 'Dashboard', 'how': 'How it works', 'docs': 'API docs', 'receipts': 'Receipts', 'marketplace': 'Marketplace', 'provider': 'Provider', 'disputes': 'Disputes', 'app': 'Developer console', 'blockchain': 'Blockchain & security', 'spec': 'Spec & sources', 'tasks': 'Tasks', 'requests': 'Ubuntu requests'};
-    var FILE={requests:"ubuntu-requests"};
+    var LABEL={'home': 'Home', 'dashboard': 'Dashboard', 'how': 'How it works', 'docs': 'API docs', 'receipts': 'Receipts', 'marketplace': 'Marketplace', 'provider': 'Provider', 'disputes': 'Disputes', 'app': 'Developer console', 'blockchain': 'Blockchain & security', 'spec': 'Spec & sources', 'tasks': 'Tasks'};
+    var FILE={};
     var frame=document.getElementById("view"),cur="",curSub="";
     function parse(){var h=location.hash.replace(/^#\/?/,"").split("/"),r=h[0]||"home";if(!LABEL[r])r="home";return {r:r,sub:h.slice(1).join("/")};}
     function mark(r){[].forEach.call(document.querySelectorAll("[data-route]"),function(a){if(a.dataset.route===r)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});}
@@ -61,8 +61,12 @@
     var API=(window.PAYWAVE_API||"").replace(/\/$/,"");
     function status(){
       fetch(API+"/stats").then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(s){
+        var localHost=["localhost","127.0.0.1"].includes(location.hostname);
         var ns=s.localNetworkStatus,ready=!!(ns&&ns.connected&&ns.fresh&&ns.chainId===31338);
-        var net=ready?"Hardhat (31338) · connected":"Hardhat (31338) · awaiting Ubuntu sync";
+        var net=localHost
+          ? (ready?"Hardhat (31338) · connected":"Hardhat (31338) · local runtime")
+          : "Railway demo ledger · simulated transfers";
+        document.getElementById("chipNet").textContent=localHost?"Hardhat 31338":"Railway Demo";
         set(true,"Online",net);
       }).catch(function(){set(false,"Offline","Seller not reachable");});
     }

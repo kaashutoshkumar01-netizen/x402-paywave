@@ -62,7 +62,7 @@ async function updateRailway(id, status, message, tx) {
 
 async function execute(item, all) {
   const id = item.id;
-  if (!id || item.localStatus !== "awaiting_review") return;
+  if (!id || !["queued", "awaiting_review"].includes(item.localStatus)) return;
 
   if (!item.expiresAt || Date.parse(item.expiresAt) <= Date.now()) {
     item.localStatus = "expired";
@@ -142,11 +142,10 @@ async function execute(item, all) {
   }
 }
 
-if (!process.env.PAYWAVE_SYNC_SECRET) throw Error("Missing Railway sync secret");
 
 const requests = read();
 for (const item of requests) {
-  if (item.localStatus === "awaiting_review") {
+  if (["queued", "awaiting_review"].includes(item.localStatus)) {
     try { await execute(item, requests); }
     catch (e) {
       console.error(`Request ${item.id}: ${e.message}`);

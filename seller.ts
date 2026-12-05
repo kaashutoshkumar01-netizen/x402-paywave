@@ -819,209 +819,137 @@ app.get("/admin/alerts", ...adminOnly("ledger:read-all"), async (_req, res) => r
 // ---------- Stats for the dashboard ----------
 
 
-// ---------- Railway Pay Now requests (requests only; never settles payments) ----------
-const RAILWAY_PAYMENT_REQUESTS_KEY = "railway-payment-requests-v1";
-type RailwayRequestStatus = "pending" | "approved" | "rejected" | "processing" | "paid" | "failed" | "expired";
+// ---------- Hosted public-to-public demo transfers (no Ubuntu dependency) ----------
+const DEMO_TRANSFERS_KEY = "public-demo-transfers-v1";
+type DemoTransfer = {
+  id: string;
+  sender: string;
+  recipient: string;
+  amountMicro: number;
+  note: string;
+  status: "completed";
+  senderStatus: "paid";
+  receiverStatus: "received";
+  receiptId: string;
+  simulated: true;
+  createdAt: string;
+};
 
-const paymentRequestLimiter = makeLimiter("payment-requests", 5, 60_000);
+const demoTransferLimiter = makeLimiter("public-demo-transfers", 10, 60_000);
 
-function paymentRequestAuthorized(req: express.Request): boolean {
-  const secret = process.env.PAYWAVE_SYNC_SECRET;
-  const supplied = req.header("authorization") ?? "";
-  if (!secret || !supplied.startsWith("Bearer ")) return false;
-  const expected = createHash("sha256").update(secret).digest();
-  const actual = createHash("sha256").update(supplied.slice(7)).digest();
-  return expected.equals(actual);
-}
-
-async function mutateRailwayPaymentRequests<T>(fn: (requests: any[]) => Promise<T> | T): Promise<T> {
-  if (!store) throw new Error("PostgreSQL is required for payment requests");
-  const raw = await store.getDoc(RAILWAY_PAYMENT_REQUESTS_KEY);
-  const doc: any = raw ? JSON.parse(raw) : { requests: [] };
-  if (!Array.isArray(doc.requests)) throw new Error("Invalid payment-request storage");
-  const result = await fn(doc.requests);
-  await store.putDoc(RAILWAY_PAYMENT_REQUESTS_KEY, JSON.stringify(doc));
+async function mutateDemoTransfers<T>(fn: (items: DemoTransfer[]) => T): Promise<T> {
+  if (!store) throw new Error("PostgreSQL is required for hosted demo transfers");
+  const raw = await store.getDoc(DEMO_TRANSFERS_KEY);
+  const doc: any = raw ? JSON.parse(raw) : { transfers: [] };
+  if (!Array.isArray(doc.transfers)) throw new Error("Invalid demo-transfer storage");
+  const result = fn(doc.transfers as DemoTransfer[]);
+  await store.putDoc(DEMO_TRANSFERS_KEY, JSON.stringify(doc));
   return result;
 }
 
-function publicPaymentRequest(r: any) {
+function publicDemoTransfer(item: DemoTransfer) {
   return {
-    id: r.id,
-    path: r.path,
-    query: r.query,
-    amountMicro: r.amountMicro,
-    amountUsd: r.amountUsd,
-    status: r.status,
-    createdAt: r.createdAt,
-    expiresAt: r.expiresAt,
-    updatedAt: r.updatedAt ?? null,
-    transactionHash: r.transactionHash ?? null,
-    message: r.message ?? null
+    id: item.id,
+    sender: item.sender,
+    recipient: item.recipient,
+    amountUsd: (item.amountMicro / 1_000_000).toFixed(6),
+    note: item.note,
+    status: item.status,
+    senderStatus: item.senderStatus,
+    receiverStatus: item.receiverStatus,
+    receiptId: item.receiptId,
+    simulated: true,
+    createdAt: item.createdAt
   };
 }
 
-// Public Railway endpoint: create a request, never execute a payment here.
-app.post("/payment-requests", async (req, res) => {
-  if (!DEMO_MODE) return res.status(404).json({ error: "Hosted payment requests are available on the Railway demo only." });
-  if (!store) return res.status(503).json({ error: "Payment-request storage is unavailable." });
-  if (!(await paymentRequestLimiter.allow(ipKey(req), Date.now()))) {
-    return res.status(429).json({ error: "Too many payment requests. Try again later." });
+function validDemoHandle(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/.test(value);
+}
+
+// Public demo transfer: instantly records a simulated send/receive in Railway PostgreSQL.
+// It never calls Ubuntu, Hardhat, a wallet, a facilitator, or a blockchain.
+app.post("/demo-transfers", async (req, res) => {
+  if (!DEMO_MODE) return res.status(404).json({ error: "Public demo transfers are disabled." });
+  if (!store) return res.status(503).json({ error: "Demo transfer storage is unavailable." });
+  if (!(await demoTransferLimiter.allow(ipKey(req), Date.now()))) {
+    return res.status(429).json({ error: "Too many demo transfers. Try again later." });
   }
 
-  const path = req.body?.path;
-  const inputQuery = req.body?.query ?? {};
-  if (typeof path !== "string" || !inputQuery || typeof inputQuery !== "object" || Array.isArray(inputQuery)) {
-    return res.status(400).json({ error: "A valid API path and query object are required." });
+  const sender = String(req.body?.sender ?? "").trim();
+  const recipient = String(req.body?.recipient ?? "").trim();
+  const amount = Number(req.body?.amountUsd);
+  const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
+
+  if (!validDemoHandle(sender) || !validDemoHandle(recipient)) {
+    return res.status(400).json({ error: "Sender and receiver handles must be 3–32 characters (letters, numbers, dot, underscore or hyphen)." });
+  }
+  if (sender.toLowerCase() === recipient.toLowerCase()) {
+    return res.status(400).json({ error: "Sender and receiver must be different." });
+  }
+  if (!Number.isFinite(amount) || amount < 0.001 || amount > 0.02) {
+    return res.status(400).json({ error: "Demo amount must be between $0.001 and $0.02." });
+  }
+  if (note.length > 120 || /[\u0000-\u001f\u007f]/.test(note)) {
+    return res.status(400).json({ error: "Note must be at most 120 characters." });
   }
 
-  const service = SERVICES.find((item) => item.path === path);
-  if (!service) return res.status(400).json({ error: "This API route is not available for payment requests." });
-
-  const entries = Object.entries(inputQuery);
-  if (entries.length > 12) return res.status(400).json({ error: "Too many query parameters." });
-
-  const query: Record<string, string> = {};
-  for (const [key, value] of entries) {
-    if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key) ||
-        !["string", "number", "boolean"].includes(typeof value)) {
-      return res.status(400).json({ error: "Invalid query parameter." });
-    }
-    const text = String(value);
-    if (text.length > 200 || /[\u0000-\u001f\u007f]/.test(text)) {
-      return res.status(400).json({ error: "Query parameter is too long or contains invalid characters." });
-    }
-    query[key] = text;
-  }
-
-  const params = new URLSearchParams(query);
-  const target = path + (params.size ? `?${params.toString()}` : "");
-  if (target.length > 1200) return res.status(400).json({ error: "Request is too long." });
-
-  const tier = currentTier();
-  const amountMicro = priceFor(service.baseMicro, tier);
-  if (!Number.isSafeInteger(amountMicro) || amountMicro <= 0) {
-    return res.status(503).json({ error: "The API price is currently unavailable." });
-  }
-
-  const now = Date.now();
-  const request = {
-    id: newToken(18),
-    path,
-    query,
-    target,
-    amountMicro,
-    amountUsd: (amountMicro / 1_000_000).toFixed(6),
-    status: "pending" as RailwayRequestStatus,
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 10 * 60_000).toISOString(),
-    requesterIpHash: createHash("sha256").update(ipKey(req)).digest("hex").slice(0, 16)
+  const amountMicro = Math.round(amount * 1_000_000);
+  const id = newToken(12);
+  const createdAt = new Date().toISOString();
+  const item: DemoTransfer = {
+    id, sender, recipient, amountMicro, note,
+    status: "completed",
+    senderStatus: "paid",
+    receiverStatus: "received",
+    receiptId: `PW-DEMO-${id.toUpperCase()}`,
+    simulated: true,
+    createdAt
   };
 
   try {
-    await mutateRailwayPaymentRequests((requests) => {
-      requests.push(request);
-      if (requests.length > 5000) requests.splice(0, requests.length - 5000);
+    await mutateDemoTransfers((items) => {
+      items.push(item);
+      if (items.length > 5000) items.splice(0, items.length - 5000);
     });
     return res.status(201).json({
       ok: true,
-      message: "Payment request created. Payment requires approval on the Ubuntu machine.",
-      request: publicPaymentRequest(request)
+      message: "Demo payment sent and received successfully. No real money or blockchain was used.",
+      transfer: publicDemoTransfer(item)
     });
   } catch (error) {
-    console.error("[payment-requests] Creation failed:", (error as Error).message);
-    return res.status(503).json({ error: "Could not save the payment request." });
+    console.error("[demo-transfers] Creation failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not save the demo transfer." });
   }
 });
 
-// Public status lookup: exposes request status, never credentials or internal metadata.
-app.get("/payment-requests/:id", async (req, res) => {
-  if (!store) return res.status(503).json({ error: "Request storage unavailable." });
+// Sender/receiver can look up a public demo receipt by transfer ID.
+app.get("/demo-transfers/:id", async (req, res) => {
+  if (!store) return res.status(503).json({ error: "Demo transfer storage is unavailable." });
   try {
-    const result = await mutateRailwayPaymentRequests((requests) => {
-      const found = requests.find((item) => item.id === req.params.id);
-      return found ? publicPaymentRequest(found) : null;
-    });
-    return result ? res.json({ request: result }) : res.status(404).json({ error: "Request not found." });
+    const item = await mutateDemoTransfers((items) => items.find((x) => x.id === req.params.id) ?? null);
+    return item ? res.json({ transfer: publicDemoTransfer(item) }) : res.status(404).json({ error: "Demo transfer not found." });
   } catch (error) {
-    console.error("[payment-requests] Status lookup failed:", (error as Error).message);
-    return res.status(503).json({ error: "Could not read request status." });
+    console.error("[demo-transfers] Lookup failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not read the demo transfer." });
   }
 });
 
-// Ubuntu poller: authenticated retrieval of pending requests.
-app.get("/internal/payment-requests/pending", async (req, res) => {
-  if (!paymentRequestAuthorized(req)) return res.status(401).json({ error: "Unauthorized" });
-  if (!store) return res.status(503).json({ error: "Request storage unavailable." });
+// Receiver inbox on the public domain. Handles are demo identifiers, not verified accounts.
+app.get("/demo-inbox", async (req, res) => {
+  if (!store) return res.status(503).json({ error: "Demo transfer storage is unavailable." });
+  const recipient = String(req.query.handle ?? "").trim();
+  if (!validDemoHandle(recipient)) return res.status(400).json({ error: "Enter a valid receiver handle." });
   try {
-    const pending = await mutateRailwayPaymentRequests((requests) => {
-      const now = Date.now();
-      for (const item of requests) {
-        if (item.status === "pending" && Date.parse(item.expiresAt) <= now) {
-          item.status = "expired";
-          item.updatedAt = new Date(now).toISOString();
-        }
-      }
-      return requests
-        .filter((item) => item.status === "pending")
-        .slice(0, 50)
-        .map((item) => ({ ...publicPaymentRequest(item), target: item.target }));
-    });
-    return res.json({ ok: true, requests: pending });
+    const transfers = await mutateDemoTransfers((items) =>
+      items.filter((x) => x.recipient.toLowerCase() === recipient.toLowerCase())
+        .slice(-50).reverse().map(publicDemoTransfer)
+    );
+    return res.json({ ok: true, handle: recipient, transfers, simulated: true });
   } catch (error) {
-    console.error("[payment-requests] Pending retrieval failed:", (error as Error).message);
-    return res.status(503).json({ error: "Could not retrieve pending requests." });
-  }
-});
-
-// Ubuntu poller: authenticated status updates.
-app.post("/internal/payment-requests/:id/status", async (req, res) => {
-  if (!paymentRequestAuthorized(req)) return res.status(401).json({ error: "Unauthorized" });
-  if (!store) return res.status(503).json({ error: "Request storage unavailable." });
-
-  const nextStatus = req.body?.status as RailwayRequestStatus;
-  const allowed: RailwayRequestStatus[] = ["approved", "rejected", "processing", "paid", "failed", "expired"];
-  if (!allowed.includes(nextStatus)) return res.status(400).json({ error: "Invalid request status." });
-
-  const transactionHash = req.body?.transactionHash;
-  if (transactionHash !== undefined &&
-      (typeof transactionHash !== "string" || !/^0x[a-fA-F0-9]{64}$/.test(transactionHash))) {
-    return res.status(400).json({ error: "Invalid transaction hash." });
-  }
-  if (nextStatus === "paid" && typeof transactionHash !== "string") {
-    return res.status(400).json({ error: "A transaction hash is required for paid status." });
-  }
-
-  try {
-    const result = await mutateRailwayPaymentRequests((requests) => {
-      const item = requests.find((entry) => entry.id === req.params.id);
-      if (!item) return { error: "not_found" };
-
-      const transitions: Record<string, string[]> = {
-        pending: ["approved", "rejected", "expired"],
-        approved: ["processing", "rejected", "failed"],
-        processing: ["paid", "failed"]
-      };
-      if (!(transitions[item.status] ?? []).includes(nextStatus)) {
-        return { error: "invalid_transition", currentStatus: item.status };
-      }
-
-      item.status = nextStatus;
-      item.updatedAt = new Date().toISOString();
-      if (transactionHash) item.transactionHash = transactionHash;
-      if (typeof req.body?.message === "string") {
-        item.message = req.body.message.slice(0, 200);
-      }
-      return { ok: true, request: publicPaymentRequest(item) };
-    });
-
-    if ("error" in result) {
-      const status = result.error === "not_found" ? 404 : 409;
-      return res.status(status).json(result);
-    }
-    return res.json(result);
-  } catch (error) {
-    console.error("[payment-requests] Status update failed:", (error as Error).message);
-    return res.status(503).json({ error: "Could not update request status." });
+    console.error("[demo-inbox] Lookup failed:", (error as Error).message);
+    return res.status(503).json({ error: "Could not load the receiver inbox." });
   }
 });
 
@@ -1271,103 +1199,7 @@ app.get("/stats", async (_req, res) => {
 });
 
 
-// ADMIN_LOCAL_PAYMENT_REQUESTS: local Ubuntu review only; never executes payments.
-const LOCAL_PAYMENT_REQUESTS_FILE = path.resolve("data/railway-payment-requests.json");
-
-function readLocalPaymentRequests(): any[] {
-  try {
-    const value = JSON.parse(fs.readFileSync(LOCAL_PAYMENT_REQUESTS_FILE, "utf8"));
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalPaymentRequests(value: any[]) {
-  fs.mkdirSync(path.dirname(LOCAL_PAYMENT_REQUESTS_FILE), { recursive: true });
-  const tmp = LOCAL_PAYMENT_REQUESTS_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, LOCAL_PAYMENT_REQUESTS_FILE);
-}
-
-app.get("/admin/payment-requests", ...adminOnly("api:approve"), (_req, res) => {
-  const requests = readLocalPaymentRequests().map((r: any) => ({
-    id: r.id,
-    path: r.path,
-    query: r.query,
-    amountMicro: r.amountMicro,
-    amountUsd: r.amountUsd,
-    status: r.localStatus || r.status,
-    createdAt: r.createdAt,
-    expiresAt: r.expiresAt,
-    receivedAt: r.receivedAt
-  }));
-  res.json({ requests, paymentExecutionEnabled: false });
-});
-
-app.post("/admin/payment-requests/:id/review", jsonOnly, ...adminOnly("api:approve"), async (req, res) => {
-  const action = req.body?.action;
-  if (action !== "approve" && action !== "reject") {
-    return res.status(400).json({ error: "Action must be approve or reject" });
-  }
-
-  const requests = readLocalPaymentRequests();
-  const index = requests.findIndex((r: any) => r.id === req.params.id);
-  if (index < 0) return res.status(404).json({ error: "Request not found" });
-
-  const request = requests[index];
-  if ((request.localStatus || "awaiting_review") !== "awaiting_review") {
-    return res.status(409).json({ error: "Request has already been reviewed" });
-  }
-  if (!request.expiresAt || Date.parse(request.expiresAt) <= Date.now()) {
-    request.localStatus = "expired";
-    writeLocalPaymentRequests(requests);
-    return res.status(410).json({ error: "Request has expired" });
-  }
-
-  const nextStatus = action === "approve" ? "approved" : "rejected";
-  const secret = process.env.PAYWAVE_SYNC_SECRET;
-  if (!secret) return res.status(503).json({ error: "Railway sync authentication is not configured" });
-
-  try {
-    const remote = await fetch(
-      `https://x402-paywave-production.up.railway.app/internal/payment-requests/${encodeURIComponent(request.id)}/status`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${secret}`
-        },
-        body: JSON.stringify({
-          status: nextStatus,
-          message: action === "approve"
-            ? "Admin approved; local payment execution is not enabled yet."
-            : "Rejected by Ubuntu administrator."
-        }),
-        signal: AbortSignal.timeout(15000)
-      }
-    );
-    const result = await remote.json().catch(() => ({}));
-    if (!remote.ok) {
-      return res.status(502).json({ error: result.error || `Railway returned HTTP ${remote.status}` });
-    }
-
-    request.localStatus = nextStatus;
-    request.reviewedAt = new Date().toISOString();
-    writeLocalPaymentRequests(requests);
-    return res.json({
-      ok: true,
-      id: request.id,
-      status: nextStatus,
-      paymentExecuted: false,
-      message: "Review saved. No blockchain payment was executed."
-    });
-  } catch (error) {
-    return res.status(502).json({ error: "Could not update Railway request status" });
-  }
-});
-
-
+// Local direct Pay Now: queued and executed automatically on the local Hardhat network.
 // LOCAL_DIRECT_PAY_NOW: Ubuntu dashboard direct payment, no review/approval queue.
 const LOCAL_DIRECT_PAY_NOW = true;
 
@@ -1403,7 +1235,7 @@ app.post("/admin/local-payments", jsonOnly, ...adminOnly("api:approve"), async (
     const item = {
       id, path: route, query, amountMicro: price,
       amountUsd: price / 1000000,
-      status: "pending", localStatus: "awaiting_review",
+      status: "pending", localStatus: "queued",
       source: "local", createdAt: new Date().toISOString(),
       receivedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
