@@ -8,8 +8,7 @@
 
   if (!isLocal) {
     box.innerHTML = `
-      <div class="pn-head"><span class="ico">↗</span><div><h2>Public Demo Pay</h2><div class="label">Send and receive on this public website</div></div></div>
-      <p class="label">Demo only: no real money, wallet, Ubuntu approval or blockchain transaction.</p>
+      <div class="pn-head"><span class="ico">↗</span><div><h2>Pay Now</h2><div class="label">Send and receive</div></div></div>
       <label for="pw-sender">Your sender handle</label>
       <input id="pw-sender" maxlength="32" placeholder="e.g. sender01">
       <label for="pw-recipient">Receiver handle</label>
@@ -18,7 +17,7 @@
       <input id="pw-amount" type="number" min="0.001" max="0.02" step="0.001" value="0.001">
       <label for="pw-note">Note (optional)</label>
       <input id="pw-note" maxlength="120" placeholder="Demo payment">
-      <button id="pw-pay" class="primary pn-go">Send Demo Payment</button>
+      <button id="pw-pay" class="primary pn-go">Pay Now</button>
       <div id="pw-result" class="pn-result" role="status" aria-live="polite">Public demo transfers are stored on Railway and completed automatically.</div>
       <hr>
       <h3>Receive Demo Payments</h3>
