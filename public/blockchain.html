@@ -46,11 +46,11 @@ ol.lst{padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem;color:var(--t
 <section class="card"><h2>Live ledger <span class="label" id="status">connecting…</span></h2>
 <div class="row"><button id="verify" class="primary">Verify chain in my browser</button><button id="tamper">Tamper with a record (demo)</button><button id="reset">Reset demo</button><button id="seal" hidden>Seal block now</button><span id="vres"></span></div>
 <div class="chain" id="chain"><span class="label">No blocks yet. Make paid calls from the Developer console or run the buyer.</span></div>
-<p class="label" id="pend"></p></section>
+</section>
 
 <section class="card"><h2>Block detail and Merkle tree <span class="label" id="bt"></span></h2>
 <div class="scroll"><table><thead><tr><th>ID</th><th>Time</th><th>Route</th><th>Buyer</th><th>Paid</th><th></th></tr></thead><tbody id="ent"><tr><td colspan="6" class="label">Click a block above.</td></tr></tbody></table></div>
-<div class="tree" id="tree"></div><p id="pres" class="label"></p></section>
+<div class="tree" id="tree"></div></section>
 
 <section class="card"><h2>Refunds <span class="label">paid back on-chain by the seller owner</span></h2>
 <div class="scroll"><table><thead><tr><th>#</th><th>Entry</th><th>Payer</th><th>Amount</th><th>Status</th><th>Refund tx</th></tr></thead><tbody id="rf"><tr><td colspan="6" class="label">No refund requests.</td></tr></tbody></table></div>

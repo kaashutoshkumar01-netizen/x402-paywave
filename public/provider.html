@@ -9,7 +9,7 @@
   <form class="f" id="authForm"><label>Email<input id="email" type="email" autocomplete="username" required></label>
   <label>Password (10+ characters, letters and digits)<input id="pw" type="password" autocomplete="current-password" required minlength="10"></label>
   <div class="row"><button type="submit" data-a="login">Log in</button><button type="submit" data-a="register">Create provider account</button><button type="button" id="logout" hidden>Log out</button></div></form>
-  <p class="msg" id="authMsg" role="status"></p></section>
+  </section>
 <section class="card" id="regBox" hidden><h2>Register an API</h2>
   <form class="f" id="regForm"><label>Name<input id="n" required minlength="3" maxlength="60"></label>
   <label>Description<textarea id="d" required minlength="10" maxlength="400" rows="2"></textarea></label>
@@ -17,7 +17,7 @@
   <label>Endpoint (https, public, returns JSON or text)<input id="e" type="url" placeholder="https://api.yourdomain.com/v1/thing" required></label>
   <label>Price per request in USD (/bin/bash.0001 to 0)<input id="p" type="number" step="0.0001" min="0.0001" max="10" value="0.002" required></label>
   <label>Payout wallet (receives the USDC)<input id="w" placeholder="0x..." required pattern="0x[0-9a-fA-F]{40}"></label>
-  <button type="submit">Submit for verification</button></form><p class="msg" id="regMsg" role="status"></p></section>
+  <button type="submit">Submit for verification</button></form></section>
 <section class="card" id="mineBox" hidden><h2>My APIs</h2><div id="mine"></div></section>
 <section class="card" id="adminBox" hidden><h2>Admin: review queue</h2><div id="admin"></div></section>
 <section class="card"><h2>How publishing works</h2><ol><li>Create an account and verify your email.</li><li>Register the API: name, category, endpoint, price, payout wallet.</li><li>Prove you own the endpoint: put the challenge text at <code>/.well-known/paywave-&lt;id&gt;.txt</code> on your domain.</li><li>Prove you control the payout wallet: sign the message with MetaMask.</li><li>An admin approves it and it appears in the Marketplace.</li></ol>

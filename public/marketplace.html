@@ -4,7 +4,7 @@
 <style>.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.8rem}.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}.chip{border:1px solid #2a4a4a;background:transparent;color:inherit;border-radius:999px;padding:.25rem .7rem;cursor:pointer}.chip[aria-pressed=true]{background:#0b6e6e;color:#fff}.price{font-size:1.25rem;font-weight:700}.sm{font-size:.82rem;opacity:.8;word-break:break-all}input[type=search]{width:100%;padding:.5rem;border-radius:8px}</style></head>
 <body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>API Marketplace</h1><p>Pay per request in USDC. No accounts, API keys or subscriptions for buyers.</p></div></div>
 <main class="page">
-<section class="card"><input id="q" type="search" placeholder="Search APIs (validation, weather, currency...)" aria-label="Search APIs"><div class="chips" id="chips" role="group" aria-label="Categories"></div><p class="label" id="net"></p></section>
+<section class="card"><input id="q" type="search" placeholder="Search APIs (validation, weather, currency...)" aria-label="Search APIs"><div class="chips" id="chips" role="group" aria-label="Categories"></div></section>
 <section class="grid" id="grid" aria-live="polite"></section>
 <section class="card"><h2>Sensitive categories</h2><p>Healthcare, finance and personal-data APIs need privacy, consent and regulatory safeguards from the provider. Paywave verifies who owns an API and where payment goes; it does not certify compliance. Never send real patient or card data to a test API.</p></section>
 </main>

@@ -13,7 +13,7 @@
 <div><label for="steps">Max steps</label><input id="steps" inputmode="numeric" placeholder="6"></div>
 <div><label for="approval">Ask approval above (USD)</label><input id="approval" inputmode="decimal" placeholder="0.01"></div></div></details>
 <p><button id="plan">Plan it (free)</button> <span id="mode" class="sm"></span></p></section>
-<section class="card" id="result" hidden aria-live="polite"><h2>2. The plan</h2><div id="planSteps"></div><p id="cost"></p><h3>3. Run it</h3><p>Running is paid with x402 and needs a wallet, so it is done with the buyer client (a throwaway test wallet on testnet):</p><pre id="cmd"></pre><button id="copy">Copy command</button></section>
+<section class="card" id="result" hidden aria-live="polite"><h2>2. The plan</h2><div id="planSteps"></div><h3>3. Run it</h3><p>Running is paid with x402 and needs a wallet, so it is done with the buyer client (a throwaway test wallet on testnet):</p><pre id="cmd"></pre><button id="copy">Copy command</button></section>
 <section class="card"><h2>Verify a delivery receipt</h2><p>Paste the <code>receipt</code> JSON you got back from a task. The server checks its signature; any change to the receipt makes it invalid.</p><textarea id="rcpt" rows="5" placeholder='{"body":{...},"signature":"..."}'></textarea><p><button id="verify">Verify</button> <strong id="vres"></strong></p></section>
 <section class="card"><h2>What this does and does not do</h2><p>Paywave only coordinates digital services. It does not guarantee the correctness of medical, financial or other professional decisions. The receipt records hashes, never your data.</p></section>
 </main>
