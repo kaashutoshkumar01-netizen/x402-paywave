@@ -1,0 +1,39 @@
+/* QR payments: receive.html (inside the dashboard) and pay.html (opened on the payer's phone). */
+.qrgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4,1.2rem)}
+@media (max-width:52rem){.qrgrid{grid-template-columns:1fr}}
+.qrform{display:grid;gap:.8rem;align-content:start}
+.qrform label{display:grid;gap:.3rem;font-size:.88rem;font-weight:600}
+.qrform input,.qrform select{width:100%;box-sizing:border-box;padding:.65rem .75rem;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-weight:400}
+.qrform input:focus,.qrform select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.qrbox{display:grid;gap:.8rem;justify-items:center;text-align:center}
+.qrimg{background:#fff;padding:.6rem;border-radius:14px;line-height:0;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.qrimg svg{width:min(17rem,70vw);height:auto;display:block}
+.amt{font-size:2rem;font-weight:700;line-height:1}.amt small{font-size:.9rem;font-weight:500;color:var(--muted)}
+.state{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .8rem;border-radius:999px;border:1px solid var(--border);font-size:.88rem;font-weight:600}
+.state.paid{border-color:var(--ok);color:var(--ok)}.state.expired{border-color:var(--rose);color:var(--rose)}
+.linkrow{display:flex;gap:.4rem;width:100%}.linkrow input{flex:1;min-width:0;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:.8rem}
+.btnrow{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center}
+.warn{margin:0;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--amber,#eaaa00);color:var(--amber,#eaaa00);font-size:.85rem;text-align:left}
+.warn[hidden]{display:none}
+.rec{display:grid;gap:.5rem;text-align:left;width:100%;font-size:.88rem;word-break:break-all}
+.rec div b{display:inline-block;min-width:5.5rem;color:var(--muted);font-weight:600}
+/* pay page */
+.paypage{min-height:100vh;display:grid;place-items:center;padding:1rem;background:var(--bg)}
+.paycard{width:100%;max-width:26rem;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:1.5rem 1.3rem;display:grid;gap:1rem;box-shadow:0 18px 50px rgba(0,0,0,.25);text-align:center}
+.paycard .brand{justify-self:center}.paycard h1{margin:0;font-size:1.1rem;color:var(--muted);font-weight:600}
+.paycard .meta{display:grid;gap:.35rem;text-align:left;font-size:.88rem;border-top:1px solid var(--border);padding-top:.8rem;word-break:break-all}
+.paycard .meta div b{display:inline-block;min-width:5.2rem;color:var(--muted);font-weight:600}
+.paycard .go{width:100%;justify-content:center;padding:.8rem 1rem;font-size:1.05rem;cursor:pointer}.paycard .go:disabled{opacity:.6;cursor:default}
+.paycard .out{margin:0;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--border);font-size:.86rem;text-align:left;white-space:pre-wrap;word-break:break-word}
+.paycard .out[hidden]{display:none}.paycard .out.good{border-color:var(--ok);color:var(--ok)}.paycard .out.bad{border-color:var(--rose);color:var(--rose)}
+.paycard details{text-align:left;font-size:.86rem}.paycard details summary{cursor:pointer;color:var(--muted)}
+.paycard details input{width:100%;box-sizing:border-box;margin:.5rem 0;padding:.6rem .7rem;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:.82rem}
+.fine{margin:0;color:var(--muted);font-size:.78rem}
+[hidden]{display:none!important}
+.stepper{position:relative;display:block}.stepper input{padding-right:2.6rem!important}
+.stepper .arrows{position:absolute;right:.3rem;top:50%;transform:translateY(-50%);display:grid;gap:0}
+.stepper .arrows button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:.7rem;line-height:1.1;padding:.12rem .45rem;border-radius:6px}
+.stepper .arrows button:hover{color:var(--text);background:var(--elev)}
+.stepper input[type=number]{-moz-appearance:textfield;appearance:textfield}.stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.count{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}.count:empty{display:none}
+.qrimg.dim{opacity:.25;filter:grayscale(1)}

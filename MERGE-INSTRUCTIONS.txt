@@ -1,0 +1,35 @@
+PAYWAVE MERGED UPDATE — ZIPS 1 + 7 + 8
+========================================
+
+This archive combines:
+1. ZIP 1 — Assistant changes
+2. ZIP 7 — Login / Signup changes
+3. ZIP 8 — QR payments changes
+
+MERGE ORDER / CONFLICT RESOLUTION
+- The files from ZIP 8 are used for overlapping files because its README says
+  it replaces the corresponding ZIP 7 files and includes the earlier ZIPs 1–7.
+- ZIP 7's .env.example is retained because it includes the Assistant provider
+  variables (Groq/Gemini) and Login/Signup variables (AUTH_GATE, EMAIL_VERIFY).
+- Assistant-only files from ZIP 1 are included.
+- No .env file, API keys, private keys, wallet secrets, database files, or runtime
+  payment records are included.
+
+HOW TO APPLY
+1. Make a backup of your current project folder before replacing files.
+2. Extract this ZIP into the existing Paywave project root, preserving folders,
+   and allow files to be replaced.
+3. Review .env.example and add only the required NEW variables to your existing
+   .env / Railway Variables. Do not overwrite existing secrets or settings.
+4. Install dependencies only if package.json changes in your main project; this
+   changes-only archive does not include package.json.
+5. Run the project's typecheck and test commands.
+6. Restart the seller service and hard-refresh the browser.
+
+IMPORTANT
+- Keep Ubuntu and Railway environments, databases, wallets, invoices, and payment
+  histories independent.
+- QR payment feature requires Chain Pay configuration. See docs/QR-PAYMENTS.md.
+- AI provider fallback requires valid GROQ_API_KEY and/or GEMINI_API_KEY.
+- Do not enable mainnet or use real-fund wallets for testing.
+- Review the individual README files and docs before deployment.

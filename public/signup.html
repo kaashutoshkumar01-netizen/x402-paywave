@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign up · Paywave</title><meta name="theme-color" content="#0b1220" /><link rel="icon" href="icon-192.png" />
+<script src="theme.js"></script><link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="auth.css" />
+</head><body>
+<main class="authpage"><div class="authcard">
+  <a class="brand" href="index.html#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
+  <div><h1>Create your account</h1><p class="sub">Free. Pick what you want to do; you can use the dashboard either way.</p></div>
+  <form id="f" novalidate>
+    <fieldset class="roles"><legend>I want to</legend>
+      <label class="role"><input type="radio" name="role" value="buyer" checked><b>Pay for APIs</b><span>Buyer: use paid APIs</span></label>
+      <label class="role"><input type="radio" name="role" value="provider"><b>Sell my API</b><span>Provider: get paid per request</span></label>
+    </fieldset>
+    <label for="email">Email<input id="email" type="email" autocomplete="username" required autofocus></label>
+    <label for="pw">Password<span class="pwrow"><input id="pw" type="password" autocomplete="new-password" required aria-describedby="rules"><button type="button" id="show" aria-pressed="false">Show</button></span></label>
+    <ul class="rules" id="rules" aria-live="polite"><li data-r="len">At least 10 characters</li><li data-r="let">A letter</li><li data-r="dig">A digit</li></ul>
+    <label for="pw2">Confirm password<input id="pw2" type="password" autocomplete="new-password" required></label>
+    <p class="formmsg err" id="err" role="alert" hidden></p>
+    <button class="btn primary go" id="go" type="submit">Create account</button>
+  </form>
+  <div id="after" hidden>
+    <p class="formmsg good" id="aftermsg" role="status"></p>
+    <p class="formmsg good devlink" id="dev" hidden></p>
+    <p class="swap"><a id="tologin2" href="login.html">Go to sign in</a></p>
+  </div>
+  <p class="swap" id="swaprow">Already have an account? <a id="tologin" href="login.html">Sign in</a></p>
+  <p class="fine">Your password is stored only as a salted scrypt hash. Never share a wallet key or seed phrase here.</p>
+</div></main>
+<script src="config.js"></script><script src="icons.js"></script><script src="auth.js"></script>
+<script>
+(function(){
+var A=PaywaveAuth,$=function(i){return document.getElementById(i)};
+A.leaveFrame();
+var nx=new URLSearchParams(location.search).get("next"),q=nx?"?next="+encodeURIComponent(nx):"";$("tologin").href=$("tologin2").href="login.html"+q;
+function err(t){$("err").textContent=t;$("err").hidden=!t}
+function rules(){var p=$("pw").value,ok={len:p.length>=10&&p.length<=200,let:/[a-zA-Z]/.test(p),dig:/\d/.test(p)};
+ [].forEach.call(document.querySelectorAll("#rules li"),function(li){li.classList.toggle("ok",!!ok[li.dataset.r])});return ok.len&&ok.let&&ok.dig}
+$("pw").oninput=rules;
+$("show").onclick=function(){var on=$("pw").type==="password";$("pw").type=$("pw2").type=on?"text":"password";$("show").textContent=on?"Hide":"Show";$("show").setAttribute("aria-pressed",on?"true":"false")};
+$("f").onsubmit=function(e){e.preventDefault();err("");
+ var email=$("email").value.trim(),pw=$("pw").value,role=document.querySelector("input[name=role]:checked").value;
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){err("Enter a valid email address.");$("email").focus();return}
+ if(!rules()){err("Choose a password with at least 10 characters, a letter and a digit.");$("pw").focus();return}
+ if(pw!==$("pw2").value){err("The two passwords do not match.");$("pw2").focus();return}
+ $("go").disabled=true;$("go").textContent="Creating…";
+ A.call("POST","/auth/register",{email:email,password:pw,role:role}).then(function(j){
+  if(j.verified){location.replace(A.nextUrl());return}
+  $("f").hidden=true;$("swaprow").hidden=true;$("after").hidden=false;$("aftermsg").textContent=j.message||"Account created. Check your email to verify it.";
+  if(j.devVerifyLink){var d=$("dev");d.hidden=false;d.textContent="Dev link: "+j.devVerifyLink}
+ }).catch(function(x){$("go").disabled=false;$("go").textContent="Create account";err((x.message||"Could not create the account.")+(x.status===undefined?" Is the seller running?":""))})};
+})();
+</script></body></html>

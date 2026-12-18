@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pay · Paywave</title><meta name="theme-color" content="#0b1220" /><link rel="icon" href="icon-192.png" />
+<script src="theme.js"></script><link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="pay.css" />
+</head><body>
+<main class="paypage"><div class="paycard" id="card">
+  <a class="brand" href="index.html#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
+  <h1 id="title">Payment request</h1>
+  <div id="loading" class="fine" role="status">Loading…</div>
+  <div id="body" hidden>
+    <div class="amt" id="amt"></div>
+    <p class="fine" id="label" style="margin:.4rem 0 0"></p>
+    <p style="margin:.7rem 0 0"><span class="state" id="state"></span> <span class="fine" id="left"></span></p>
+  </div>
+  <div class="meta" id="meta" hidden>
+    <div><b>Pay to</b><code id="payee"></code></div>
+    <div><b>Network</b><span id="net"></span></div>
+    <div id="rowFrom" hidden><b>Paid by</b><code id="from"></code></div>
+    <div id="rowTx" hidden><b>Transaction</b><span id="tx"></span></div>
+    <div id="rowBlock" hidden><b>Block</b><span id="blk"></span></div>
+  </div>
+  <div id="payarea" hidden>
+    <button class="btn primary go" id="go" type="button">Pay with wallet</button>
+    <div id="nowallet" hidden>
+      <p class="fine">No wallet found in this browser. Open this page inside your wallet app:</p>
+      <div class="btnrow"><a class="btn primary" id="openMM" href="#">Open in MetaMask</a><a class="btn ghost" id="openCB" href="#">Coinbase Wallet</a><button class="btn ghost" id="copy" type="button">Copy link</button></div>
+    </div>
+    <details style="margin-top:.8rem"><summary>I already paid: enter the transaction hash</summary>
+      <input id="txin" placeholder="0x…" maxlength="66" autocomplete="off" aria-label="Transaction hash"><button class="btn ghost" id="claim" type="button">Check payment</button></details>
+  </div>
+  <p class="out" id="out" role="status" aria-live="polite" hidden></p>
+</div></main>
+<script src="config.js"></script><script src="icons.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),$=function(i){return document.getElementById(i)};
+var id=new URLSearchParams(location.search).get("i")||"",inv=null,chain=null,busy=false,skew=0;
+function short(a){return a?a.slice(0,8)+"…"+a.slice(-6):""}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function call(method,path,body){return fetch(API+path,{method:method,headers:body?{"content-type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok){var e=new Error(d.error||"Something went wrong ("+r.status+").");e.status=r.status;throw e}return d})})}
+function out(t,kind){var o=$("out");o.hidden=!t;o.textContent=t||"";o.className="out"+(kind?" "+kind:"")}
+function fail(t,msg){$("loading").hidden=true;$("title").textContent=t;out(msg,"bad")}
+function link(href,text){var a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener";a.textContent=text;return a}
+function render(){
+ $("loading").hidden=true;$("body").hidden=false;$("meta").hidden=false;$("title").textContent="Payment request";
+ $("amt").textContent="";$("amt").appendChild(document.createTextNode("$"+Number(inv.amountUsd).toString()+" "));var sm=document.createElement("small");sm.textContent="USDC";$("amt").appendChild(sm);
+ $("label").textContent=inv.label||"";$("label").hidden=!inv.label;
+ $("payee").textContent=short(inv.payee);$("payee").title=inv.payee;$("net").textContent=chain.network;
+ var st=$("state");st.className="state "+inv.status;st.textContent=inv.status==="paid"?"Paid ✓":inv.status==="expired"?"Expired":"Waiting for payment";
+ var paid=inv.status==="paid";$("rowFrom").hidden=!paid;$("rowTx").hidden=!paid;$("rowBlock").hidden=!(paid&&inv.block!=null);
+ if(paid){$("from").textContent=short(inv.paidBy);$("tx").textContent="";$("tx").appendChild(inv.explorerUrl?link(inv.explorerUrl,short(inv.paidTx)):document.createTextNode(short(inv.paidTx)));$("blk").textContent=inv.block;
+  out("PAID ON CHAIN. $"+inv.amountUsd+" reached the receiver. Confirmed by the chain.","good")}
+ $("payarea").hidden=inv.status!=="open";
+ if(inv.status==="expired")out("This request has expired. Ask the receiver for a new QR code.","bad");
+ tick()}
+function tick(){var l=$("left");if(!inv||inv.status!=="open"){l.textContent="";return}var s=Math.round((Date.parse(inv.expiresAt)-(Date.now()+skew))/1000);if(s<=0){inv.status="expired";render();return}l.textContent=s+" sec"}
+setInterval(tick,1000);
+function load(){return call("GET","/invoices/"+encodeURIComponent(id)).then(function(d){inv=d.invoice;chain=d.chain;if(inv.now)skew=Date.parse(inv.now)-Date.now();render()})}
+if(!/^[a-z0-9]{16}$/.test(id)){fail("Payment request","This link is not a valid payment request. Scan the QR code again.")}
+else load().then(function(){setup();poll()}).catch(function(e){fail("Payment request",e.status===404?"Request not found. It may have been removed, or this server has QR payments turned off.":(e.message||"Could not load.")+(e.status===undefined?" Is the server running?":""))});
+function poll(){setInterval(function(){if(inv&&inv.status==="open"&&!busy)load().catch(function(){})},4000)}
+function setup(){
+ var here=location.href;$("openMM").href="https://metamask.app.link/dapp/"+here.replace(/^https?:\/\//,"");$("openCB").href="https://go.cb-wallet.com/dapp?cb_url="+encodeURIComponent(here);
+ $("copy").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(here).then(function(){$("copy").textContent="Copied"},function(){})};
+ var has=!!window.ethereum;$("nowallet").hidden=has;$("go").hidden=!has;
+ $("go").onclick=payWallet;$("claim").onclick=function(){var h=$("txin").value.trim();if(!/^0x[0-9a-fA-F]{64}$/.test(h)){out("That is not a transaction hash (0x + 64 hex characters).","bad");return}confirmTx(h)}}
+function confirmTx(tx){busy=true;$("go").disabled=true;$("claim").disabled=true;out("Waiting for the chain to confirm…\n"+tx);
+ return (async function(){
+  for(var i=0;i<40;i++){
+   try{var d=await call("POST","/invoices/"+id+"/claim",{txHash:tx});inv=d.invoice;render();return}
+   catch(e){if(e.status!==404){out("NOT MARKED PAID: "+e.message+(e.status===409||e.status===422||e.status===410?"\nTransaction: "+tx:""),"bad");return}await wait(3000)}}
+  out("Not confirmed yet after 2 minutes. It is NOT counted as paid until the chain confirms it.\nTransaction: "+tx+"\nReopen this page later and use \"I already paid\".","bad")})().then(function(){busy=false;$("go").disabled=false;$("claim").disabled=false},function(e){busy=false;$("go").disabled=false;$("claim").disabled=false;out(String(e&&e.message||e),"bad")})}
+async function payWallet(){
+ if(!window.ethereum){out("No wallet found in this browser.","bad");return}
+ busy=true;$("go").disabled=true;out("Opening your wallet…");
+ try{
+  var accts=await window.ethereum.request({method:"eth_requestAccounts"}),from=accts[0];
+  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:chain.chainIdHex}]})}
+  catch(e){if(e&&e.code===4902&&chain.rpcUrl)await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:chain.chainIdHex,chainName:chain.network,nativeCurrency:{name:"ETH",symbol:"ETH",decimals:18},rpcUrls:[chain.rpcUrl]}]});else throw new Error("Switch your wallet to "+chain.network+" (chain "+chain.chainId+") and try again.")}
+  var data="0xa9059cbb"+inv.payee.toLowerCase().replace(/^0x/,"").padStart(64,"0")+inv.amountMicro.toString(16).padStart(64,"0");
+  out("Approve the payment in your wallet…");
+  var tx=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:from,to:chain.token,data:data}]});
+  busy=false;await confirmTx(tx)
+ }catch(e){busy=false;$("go").disabled=false;out("NOT PAID: "+(e&&e.code===4001?"you rejected the request in the wallet.":(e&&e.message)||e),"bad")}}
+})();
+</script></body></html>

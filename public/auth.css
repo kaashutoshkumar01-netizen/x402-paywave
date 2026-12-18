@@ -1,0 +1,37 @@
+/* Sign in / Sign up pages and the account buttons in the shell header. Uses the colours from dashboard.css. */
+.authpage{min-height:100vh;display:grid;place-items:center;padding:1.2rem;background:var(--bg)}
+.authcard{width:100%;max-width:26rem;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:1.6rem 1.5rem;display:grid;gap:1rem;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.authcard h1{margin:0;font-size:1.5rem;line-height:1.2}
+.authcard .sub{margin:0;color:var(--muted);font-size:.92rem}
+.authcard .brand{justify-self:start}
+.authcard form{display:grid;gap:.9rem}
+.authcard label{display:grid;gap:.3rem;font-size:.88rem;font-weight:600}
+.authcard input[type=email],.authcard input[type=password],.authcard input[type=text]{width:100%;box-sizing:border-box;padding:.7rem .8rem;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-weight:400}
+.authcard input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.pwrow{position:relative;display:block}.pwrow input{padding-right:4.6rem!important}
+.pwrow button{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);padding:.3rem .6rem;font-size:.8rem;border-radius:8px;background:transparent;border:0;color:var(--muted);cursor:pointer}
+.pwrow button:hover{color:var(--text)}
+.rules{list-style:none;margin:0;padding:0;display:grid;gap:.2rem;font-size:.8rem;color:var(--muted)}
+.rules li::before{content:"\25CB  ";color:var(--muted)}.rules li.ok{color:var(--ok)}.rules li.ok::before{content:"\2713  ";color:var(--ok)}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;border:0;margin:0;padding:0}
+.roles legend{font-size:.88rem;font-weight:600;margin-bottom:.3rem;padding:0}
+.role{position:relative;display:block;padding:.7rem .8rem;border:1px solid var(--border);border-radius:12px;cursor:pointer;background:var(--bg);font-weight:400}
+.role input{position:absolute;opacity:0;pointer-events:none}
+.role b{display:block;font-size:.92rem}.role span{display:block;color:var(--muted);font-size:.78rem;margin-top:.15rem}
+.role:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.role:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.authcard .go{width:100%;justify-content:center;padding:.75rem 1rem;font-size:1rem;cursor:pointer}
+.authcard .go:disabled{opacity:.6;cursor:default}
+.formmsg{margin:0;padding:.6rem .8rem;border-radius:10px;font-size:.88rem;border:1px solid var(--border)}
+.formmsg[hidden]{display:none}.formmsg.err{border-color:var(--rose);color:var(--rose)}.formmsg.good{border-color:var(--ok);color:var(--ok)}
+.swap{margin:0;text-align:center;color:var(--muted);font-size:.9rem}.swap a{color:var(--accent);font-weight:600}
+.fine{margin:0;color:var(--muted);font-size:.78rem;text-align:center}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
+.devlink{word-break:break-all;font-size:.8rem}
+/* shell header */
+.acct{display:inline-flex;align-items:center;gap:.5rem;flex:none}
+.acct .btn{padding:.45rem .9rem;font-size:.88rem}
+.acct .who{max-width:13rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtop .acct{margin-left:auto}
+@media (max-width:56rem){.mtop .acct+.btn{display:none}.acct .who{display:none}.acct .btn{padding:.4rem .7rem}}
+@media (max-width:30rem){.roles{grid-template-columns:1fr}.apptop{gap:.4rem;padding:.5rem .6rem}.apptop #ptitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.apptop .chip #chipText{display:none}.apptop .themebtn{padding:.35rem .5rem;font-size:.78rem}.acct .btn{padding:.35rem .55rem;font-size:.8rem}}

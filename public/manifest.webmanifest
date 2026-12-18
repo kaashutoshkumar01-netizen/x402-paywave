@@ -1,0 +1,2 @@
+{ "name": "Paywave", "short_name": "Paywave", "description": "Universal pay-per-request API payments with x402", "start_url": "app.html", "scope": "./", "display": "standalone", "background_color": "#062b2b", "theme_color": "#062b2b",
+  "icons": [ { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" } ] }

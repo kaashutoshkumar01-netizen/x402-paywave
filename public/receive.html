@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Receive payment (QR)</title><script src="embed.js"></script><script src="theme.js"></script>
+<link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="pay.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Receive payment (QR)</h1></div></div>
+<main class="page">
+  <section class="card" id="offcard" hidden><h2>QR payments are not available</h2><p class="label" id="offmsg"></p></section>
+  <div class="qrgrid" id="main">
+    <section class="card"><h2>New payment request <small id="netname"></small></h2>
+      <form class="qrform" id="f" novalidate>
+        <label for="amount">Amount (USDC)<input id="amount" type="number" step="0.001" value="0.005" required></label>
+        <label for="for">What is it for?<select id="for"><option value="">Choose an API</option><option value="__other">Other (type your own)</option></select></label>
+        <label for="label" id="labelRow" hidden>Describe it<input id="label" maxlength="60" placeholder="e.g. Tea for two"></label>
+        <label for="payee">Receiver wallet<input id="payee" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+        <label for="ttl">Valid for (minutes)<span class="stepper"><input id="ttl" type="number" min="1" max="60" step="1" value="30" inputmode="numeric" required><span class="arrows"><button type="button" id="ttlUp" aria-label="One minute more">▲</button><button type="button" id="ttlDown" aria-label="One minute less">▼</button></span></span></label>
+        <p class="warn" id="err" role="alert" hidden></p>
+        <button class="btn primary" id="go" type="submit">Create QR code</button>
+      </form></section>
+    <section class="card"><h2>QR code</h2>
+      <div class="qrbox" id="box"><p class="label" id="hint">Create a request and its QR code appears here.</p></div></section>
+  </div>
+  <section class="card" id="recent" hidden><h2>Recent requests <small>this browser</small></h2>
+    <div class="scroll"><table><thead><tr><th>Created</th><th>Amount</th><th>For</th><th>Status</th><th></th></tr></thead><tbody id="rbody"></tbody></table></div></section>
+</main>
+<script src="config.js"></script><script src="qr.js"></script><script src="icons.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),$=function(i){return document.getElementById(i)},KEY="paywave-invoices";
+var cfg=null,cur=null,timer=null,tick=null,skew=0,apis=[];
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function short(a){return a?a.slice(0,8)+"…"+a.slice(-6):""}
+function call(method,path,body){return fetch(API+path,{method:method,headers:body?{"content-type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok){var e=new Error(d.error||"Something went wrong ("+r.status+").");e.status=r.status;throw e}return d})})}
+function mine(){try{return JSON.parse(localStorage.getItem(KEY)||"[]").filter(function(x){return x&&/^[a-z0-9]{16}$/.test(x.id)})}catch(e){return []}}
+function remember(x){try{var l=mine().filter(function(y){return y.id!==x.id});l.unshift(x);localStorage.setItem(KEY,JSON.stringify(l.slice(0,15)))}catch(e){}}
+function cleanOrigin(v){try{var u=new URL(String(v||"").trim());if(u.protocol!=="http:"&&u.protocol!=="https:")return null;return u.origin}catch(e){return null}}
+// The QR opens this server. If the server has PUBLIC_URL set (needed on a local PC so a phone can reach it) that address is used.
+function base(){return (cfg&&cleanOrigin(cfg.publicUrl))||location.origin}
+function step(d){var v=Number($("ttl").value);v=Number.isFinite(v)?Math.round(v):30;$("ttl").value=Math.max(1,Math.min(60,v+d))}
+$("ttlUp").onclick=function(){step(1)};$("ttlDown").onclick=function(){step(-1)};
+function err(t){$("err").textContent=t;$("err").hidden=!t}
+// The choices come live from this server (built-in and published APIs), so nothing is fixed. "Other" lets you type anything.
+function fmt(n){return String(Number(n.toFixed(6)))}
+$("for").onchange=function(){var v=$("for").value;$("labelRow").hidden=v!=="__other";if(v==="__other")$("label").focus();var a=apis[Number(v)];if(a&&cfg&&a.priceUsd>=cfg.minUsd&&a.priceUsd<=cfg.maxUsd)$("amount").value=fmt(a.priceUsd)};
+function labelText(){var v=$("for").value;if(v==="__other")return $("label").value;var a=apis[Number(v)];return a?a.name:""}
+call("GET","/marketplace").then(function(d){apis=(d.apis||[]).filter(function(a){return a&&a.name});var sel=$("for"),other=sel.querySelector("option[value=__other]");apis.forEach(function(a,i){var o=el("option",null,a.name+(a.priceUsd!=null?" · $"+fmt(Number(a.priceUsd)):""));o.value=String(i);sel.insertBefore(o,other)})}).catch(function(){});
+
+call("GET","/invoices/config").then(function(c){cfg=c;
+ if(!c.enabled){$("main").hidden=true;$("offcard").hidden=false;$("offmsg").textContent=c.reason||"QR payments are not enabled on this server.";return}
+ $("netname").textContent=c.network;$("amount").min=c.minUsd;$("amount").max=c.maxUsd;
+ if(c.defaultPayee&&!$("payee").value)$("payee").value=c.defaultPayee;
+ drawRecent()}).catch(function(e){$("main").hidden=true;$("offcard").hidden=false;$("offmsg").textContent=e.status?"QR payments are not enabled on this server. Turn on CHAIN_PAY (see docs/QR-PAYMENTS.md).":"Cannot reach the server. Is the seller running?"});
+
+$("f").onsubmit=function(e){e.preventDefault();err("");
+ var o=base(),amt=Number($("amount").value),ttl=Number($("ttl").value);
+ if(!Number.isInteger(ttl)||ttl<1||ttl>60){err("Valid for must be a whole number of minutes from 1 to 60.");return}
+ if(!(amt>=cfg.minUsd&&amt<=cfg.maxUsd)){err("Amount must be between $"+cfg.minUsd+" and $"+cfg.maxUsd+".");return}
+ if(!/^0x[0-9a-fA-F]{40}$/.test($("payee").value.trim())){err("Enter the receiver wallet address (0x followed by 40 characters).");return}
+ $("go").disabled=true;
+ call("POST","/invoices",{amountUsd:amt,label:labelText(),payee:$("payee").value.trim(),ttlMin:ttl}).then(function(d){
+  remember({id:d.invoice.id,amountUsd:d.invoice.amountUsd,label:d.invoice.label,createdAt:d.invoice.createdAt,origin:o});show(d.invoice.id,o,d.invoice);drawRecent()
+ }).catch(function(x){err(x.message)}).then(function(){$("go").disabled=false})};
+
+function payUrl(o,id){return o+"/pay.html?i="+id}
+function show(id,o,first){
+ clearInterval(timer);clearInterval(tick);var url=payUrl(o,id),box=$("box");box.textContent="";
+ var img=el("div","qrimg");try{img.innerHTML=PaywaveQR.svg(url,272)}catch(e){box.appendChild(el("p","warn","Could not make the QR code: "+e.message));return}
+ img.setAttribute("role","img");img.setAttribute("aria-label","QR code for the payment request");
+ var amt=el("div","amt");var st=el("span","state","Waiting for payment");var cd=el("div","count");var live=null;
+ var lab=el("p","label","");var rec=el("div","rec");rec.hidden=true;
+ var row=el("div","linkrow"),inp=el("input");inp.readOnly=true;inp.value=url;inp.setAttribute("aria-label","Pay link");inp.onfocus=function(){inp.select()};
+ var cp=el("button","btn ghost","Copy");cp.type="button";cp.onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(url).then(function(){cp.textContent="Copied"},function(){})};row.appendChild(inp);row.appendChild(cp);
+ var br=el("div","btnrow"),open=el("a","btn ghost","Open pay page");open.href=url;open.target="_blank";open.rel="noopener";
+ var dl=el("a","btn ghost","Download QR");dl.download="paywave-qr-"+id+".svg";dl.href=URL.createObjectURL(new Blob([PaywaveQR.svg(url,512)],{type:"image/svg+xml"}));
+ var pr=el("button","btn ghost","Print");pr.type="button";pr.onclick=function(){window.print()};br.appendChild(open);br.appendChild(dl);br.appendChild(pr);
+ box.appendChild(amt);box.appendChild(img);box.appendChild(st);box.appendChild(cd);box.appendChild(lab);box.appendChild(rec);box.appendChild(row);box.appendChild(br);
+ function left(){if(!live||live.status!=="open"){cd.textContent="";img.classList.toggle("dim",!!live&&live.status==="expired");return}var s=Math.round((Date.parse(live.expiresAt)-(Date.now()+skew))/1000);if(s<=0){live.status="expired";paint(live);return}cd.textContent=s+" sec"}
+ function paint(i){live=i;if(i.now)skew=Date.parse(i.now)-Date.now();amt.textContent="$"+Number(i.amountUsd).toString()+" ";var s=el("small",null,"USDC");amt.appendChild(s);lab.textContent=i.label||"";lab.hidden=!i.label;
+  st.className="state "+i.status;st.textContent=i.status==="paid"?"Paid ✓":i.status==="expired"?"Expired":"Waiting for payment";
+  if(i.status==="paid"){rec.hidden=false;rec.textContent="";[["Paid by",short(i.paidBy)],["Block",i.block==null?"":String(i.block)],["Transaction",short(i.paidTx)]].forEach(function(p){var d=el("div");d.appendChild(el("b",null,p[0]));if(p[0]==="Transaction"&&i.explorerUrl){var a=el("a",null,p[1]);a.href=i.explorerUrl;a.target="_blank";a.rel="noopener";d.appendChild(a)}else d.appendChild(document.createTextNode(p[1]));rec.appendChild(d)});
+   clearInterval(timer);if(typeof window.refreshDashboard==="function")window.refreshDashboard();drawRecent()}
+  if(i.status==="expired")clearInterval(timer);left()}
+ tick=setInterval(left,1000);
+ function refresh(){return call("GET","/invoices/"+id).then(function(d){paint(d.invoice)}).catch(function(){})}
+ if(first)paint(first);else refresh();
+ timer=setInterval(refresh,3000);box.scrollIntoView&&box.scrollIntoView({block:"nearest"})}
+
+function drawRecent(){var l=mine(),b=$("rbody");$("recent").hidden=!l.length;b.textContent="";
+ l.forEach(function(x){var tr=el("tr");tr.appendChild(el("td",null,new Date(x.createdAt).toLocaleString([],{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})));
+  tr.appendChild(el("td",null,"$"+Number(x.amountUsd).toString()));tr.appendChild(el("td",null,x.label||"-"));var st=el("td",null,"…");tr.appendChild(st);
+  var tb=el("td"),bt=el("button",null,"Show QR");bt.type="button";bt.onclick=function(){show(x.id,x.origin||base(),null)};tb.appendChild(bt);tr.appendChild(tb);b.appendChild(tr);
+  call("GET","/invoices/"+x.id).then(function(d){st.textContent=d.invoice.status==="paid"?"Paid ✓":d.invoice.status==="expired"?"Expired":"Waiting"}).catch(function(){st.textContent="-"})})}
+})();
+</script></body></html>

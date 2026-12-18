@@ -1,0 +1,21 @@
+# Nightly database backup. Add the repository secret DATABASE_URL (the EXTERNAL connection string of your PostgreSQL).
+# Not run by the author: check the first run in the Actions tab.
+name: backup
+on:
+  schedule: [{ cron: "30 21 * * *" }]
+  workflow_dispatch: {}
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install PostgreSQL 16 client
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
+      - run: node backup.ts
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}", BACKUP_KEEP: "1" }
+      - uses: actions/upload-artifact@v4
+        with: { name: paywave-backup, path: backups/*.dump, retention-days: 14 }

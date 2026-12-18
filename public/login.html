@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign in · Paywave</title><meta name="theme-color" content="#0b1220" /><link rel="icon" href="icon-192.png" />
+<script src="theme.js"></script><link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="auth.css" />
+</head><body>
+<main class="authpage"><div class="authcard">
+  <a class="brand" href="index.html#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
+  <div><h1>Sign in</h1><p class="sub">Welcome back. Sign in to use the dashboard, pay for APIs or publish your own.</p></div>
+  <p class="formmsg" id="done" role="status" hidden></p>
+  <form id="f" novalidate>
+    <label for="email">Email<input id="email" type="email" autocomplete="username" required autofocus></label>
+    <label for="pw">Password<span class="pwrow"><input id="pw" type="password" autocomplete="current-password" required><button type="button" id="show" aria-pressed="false">Show</button></span></label>
+    <p class="formmsg err" id="err" role="alert" hidden></p>
+    <button class="btn primary go" id="go" type="submit">Sign in</button>
+  </form>
+  <p class="fine" id="resendrow" hidden>Did not get the verification email? <button class="linkbtn" id="resend" type="button">Send it again</button></p>
+  <p class="formmsg good devlink" id="dev" hidden></p>
+  <p class="swap">New to Paywave? <a id="tosignup" href="signup.html">Create an account</a></p>
+  <p class="fine">Paying for an API does not need an account. Accounts are for the dashboard and for publishing APIs. Never share a wallet key or seed phrase here.</p>
+</div></main>
+<script src="config.js"></script><script src="icons.js"></script><script src="auth.js"></script>
+<script>
+(function(){
+var A=PaywaveAuth,$=function(i){return document.getElementById(i)};
+A.leaveFrame();
+var nx=new URLSearchParams(location.search).get("next");$("tosignup").href="signup.html"+(nx?"?next="+encodeURIComponent(nx):"");
+function err(t){$("err").textContent=t;$("err").hidden=!t}
+$("show").onclick=function(){var on=$("pw").type==="password";$("pw").type=on?"text":"password";$("show").textContent=on?"Hide":"Show";$("show").setAttribute("aria-pressed",on?"true":"false")};
+A.call("GET","/auth/me").then(function(m){if(m.loggedIn){var d=$("done");d.className="formmsg good";d.hidden=false;d.textContent="You are already signed in as "+m.email+". ";var a=document.createElement("a");a.href=A.nextUrl();a.textContent="Continue";d.appendChild(a)}},function(){});
+$("f").onsubmit=function(e){e.preventDefault();err("");$("resendrow").hidden=true;
+ var email=$("email").value.trim(),pw=$("pw").value;
+ if(!email||!pw){err("Enter your email and password.");return}
+ $("go").disabled=true;$("go").textContent="Signing in…";
+ A.call("POST","/auth/login",{email:email,password:pw}).then(function(){location.replace(A.nextUrl())}).catch(function(x){
+  $("go").disabled=false;$("go").textContent="Sign in";$("pw").value="";
+  err(x.status===429?x.message:(x.message||"Could not sign in.")+(x.status===undefined?" Is the seller running?":""));
+  if(/verify your email/i.test(x.message||""))$("resendrow").hidden=false;$("pw").focus()})};
+$("resend").onclick=function(){A.call("POST","/auth/resend",{email:$("email").value.trim()}).then(function(j){var d=$("dev");d.hidden=false;d.textContent=j.message+(j.devVerifyLink?" Dev link: "+j.devVerifyLink:"")}).catch(function(x){err(x.message)})};
+})();
+</script></body></html>

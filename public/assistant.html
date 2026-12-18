@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Assistant</title><script src="embed.js"></script><script src="theme.js"></script>
+<link rel="stylesheet" href="dashboard.css" />
+<style>
+#log{display:grid;gap:var(--sp-3);min-height:12rem;max-height:60vh;overflow:auto;padding:var(--sp-2)}
+.m{max-width:46rem;padding:var(--sp-2) var(--sp-3);border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);overflow-wrap:anywhere}
+.m.u{justify-self:end;background:var(--elev)}.m.err{border-color:var(--rose);color:var(--rose)}
+.m p{margin:0 0 var(--sp-2)}.m p:last-child{margin:0}.m pre{margin:var(--sp-2) 0;padding:var(--sp-2);border-radius:8px;background:var(--code-bg);overflow:auto;font-size:var(--fs-sm)}
+.m img{max-width:100%;height:auto;border-radius:8px;background:#fff;display:block}
+.m .tools{margin-top:var(--sp-2);display:flex;gap:var(--sp-2);flex-wrap:wrap;font-size:var(--fs-xs)}
+#f{display:grid;gap:var(--sp-2);margin-top:var(--sp-3)}
+#q{width:100%;min-height:3.2rem;max-height:10rem;resize:vertical;padding:.6rem;border-radius:10px;border:1px solid var(--border);background:transparent;color:inherit;font:inherit}
+.chips{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin:var(--sp-2) 0}.chips button{font-size:var(--fs-sm)}
+.row2{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
+</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Assistant</h1></div></div>
+<main class="page">
+<section class="card" aria-label="Chat">
+  <p class="label" id="off" hidden></p>
+  <div id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
+  <div class="chips" id="chips"></div>
+  <form id="f"><label for="q" class="label">Your message</label>
+    <textarea id="q" maxlength="4000" placeholder="Type here. Enter to send, Shift+Enter for a new line." required></textarea>
+    <div class="row2"><button class="primary" id="send" type="submit">Send</button><button type="button" id="draw">Draw a picture</button><button type="button" id="photo" hidden>Make a photo-style image</button><button type="button" id="clear">New chat</button><span class="label" id="st" role="status"></span></div>
+  </form>
+  <p class="label">Test tokens only. Never paste a private key or seed phrase here. Video generation is not available. The assistant can make mistakes; check important facts.</p>
+</section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),$=function(i){return document.getElementById(i)};
+var log=$("log"),q=$("q"),st=$("st"),hist=[],busy=false,cfg={chat:false,image:false};
+var SUGG=["How do I pay for an API as a buyer?","How does a seller (provider) publish an API and get paid?","How do I check that a receipt is real?","What happens if a payment is pending or fails?","Explain how a refund works","Explain blockchain in simple words"];
+function save(){try{sessionStorage.setItem("paywave-chat",JSON.stringify(hist.slice(-20)))}catch(e){}}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function rich(parent,text){var parts=text.split(/```/);parts.forEach(function(p,i){if(i%2){var pre=el("pre");pre.appendChild(el("code",null,p.replace(/^[\w-]*\n/,"").replace(/\n$/,"")));parent.appendChild(pre)}else p.split(/\n{2,}/).forEach(function(par){if(par.trim())parent.appendChild(el("p",null,par.trim()))})})}
+function add(role,text,extra){var m=el("div","m "+(role==="user"?"u":role==="error"?"err":"a"));m.setAttribute("data-role",role);if(role==="error")m.setAttribute("role","alert");rich(m,text);if(extra)extra(m);log.appendChild(m);log.scrollTop=log.scrollHeight;return m}
+function tools(m,copy,imgSrc,name){var t=el("div","tools");if(copy){var b=el("button","themebtn","Copy");b.type="button";b.onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(copy).then(function(){b.textContent="Copied"},function(){})};t.appendChild(b)}
+ if(imgSrc){var a=el("a",null,"Download");a.href=imgSrc;a.download=name;t.appendChild(a)}m.appendChild(t)}
+function post(path,body){return fetch(API+path,{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok)throw new Error(d.error||"Something went wrong ("+r.status+").");return d})})}
+function lock(on,msg){busy=on;["send","draw","photo","clear"].forEach(function(i){$(i).disabled=on});if(!on&&cfg.mode==="basic")$("draw").disabled=true;st.textContent=msg||""}
+function fail(e){add("error",e&&e.message?e.message:"Could not reach the server. Is the seller running?")}
+function sendChat(text){if(busy||!text.trim())return;add("user",text);hist.push({role:"user",content:text});q.value="";lock(true,"Thinking…");
+ post("/assistant/chat",{messages:hist.slice(-20)}).then(function(d){hist.push({role:"assistant",content:d.reply});save();add("assistant",d.reply,function(m){tools(m,d.reply)})}).catch(function(e){hist.pop();fail(e)}).then(function(){lock(false)})}
+function draw(){var p=q.value.trim();if(busy)return;if(!p){st.textContent="Describe the picture first, then press Draw.";return}add("user","Draw: "+p);q.value="";lock(true,"Drawing…");
+ post("/assistant/illustrate",{prompt:p}).then(function(d){var src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(d.svg);add("assistant","",function(m){var i=el("img");i.src=src;i.alt="Drawing: "+p;m.insertBefore(i,m.firstChild);tools(m,null,src,"paywave-drawing.svg")})}).catch(fail).then(function(){lock(false)})}
+function photo(){var p=q.value.trim();if(busy)return;if(!p){st.textContent="Describe the image first.";return}add("user","Image: "+p);q.value="";lock(true,"Creating image…");
+ post("/assistant/image",{prompt:p}).then(function(d){add("assistant","",function(m){var i=el("img");i.src=d.src;i.alt="Generated image: "+p;m.insertBefore(i,m.firstChild);tools(m,null,d.src,"paywave-image.png")})}).catch(fail).then(function(){lock(false)})}
+$("f").onsubmit=function(e){e.preventDefault();sendChat(q.value)};
+q.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat(q.value)}});
+$("draw").onclick=draw;$("photo").onclick=photo;
+$("clear").onclick=function(){hist=[];save();log.textContent="";hello()};
+function hello(){add("assistant","Hi! I am the Paywave Assistant. Ask me how paying, selling, receipts, disputes or refunds work, or ask me anything else. Type a description and press Draw a picture to get an illustration.")}
+SUGG.forEach(function(s){var b=el("button",null,s);b.type="button";b.onclick=function(){sendChat(s)};$("chips").appendChild(b)});
+try{hist=JSON.parse(sessionStorage.getItem("paywave-chat")||"[]").filter(function(m){return m&&(m.role==="user"||m.role==="assistant")&&typeof m.content==="string"})}catch(e){hist=[]}
+hello();hist.forEach(function(m){add(m.role,m.content)});
+fetch(API+"/assistant/config").then(function(r){return r.json()}).then(function(c){cfg=c;$("photo").hidden=!c.image;
+  if(c.mode==="basic"){$("off").hidden=false;$("off").textContent=c.note||"Basic mode.";$("draw").disabled=true;$("draw").title="Needs an AI key on the server"}
+}).catch(function(){$("off").hidden=false;$("off").textContent="Cannot reach the server."});
+})();
+</script></body></html>
