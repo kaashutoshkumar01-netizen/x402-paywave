@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>x402 spec and sources</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>x402 spec and sources</h1><p>What the official sources say, and how Paywave uses them</p></div></div>
+<main class="page">
+<section class="card"><h2>Sources analysed</h2>
+<table><thead><tr><th>Source</th><th>What it gives</th><th>Used for</th></tr></thead><tbody>
+<tr><td><a href="https://x402.org/x402-whitepaper.pdf" target="_blank" rel="noopener noreferrer">x402 whitepaper</a></td><td>The problem, design goals, flow, EIP-712 signing, replay protection, settlement options, micropayment prices, agent use cases</td><td>Report background, security answers, pricing examples</td></tr>
+<tr><td><a href="https://x402.org/" target="_blank" rel="noopener noreferrer">x402.org</a></td><td>Open standard (x402 Foundation, Linux Foundation project), 4-step flow, paymentMiddleware example, "zero protocol fees", EVM and Solana</td><td>Seller code pattern, claims in the report</td></tr>
+<tr><td><a href="https://www.coinbase.com/en-in/developer-platform/discover/launches/x402" target="_blank" rel="noopener noreferrer">Coinbase launch page</a></td><td>May 2025 announcement, 6-step flow with the CDP facilitator, use cases, Base fees about one cent, ecosystem</td><td>Motivation, use cases, facilitator role</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/x402-foundation/x402/main/specs/x402-specification-v2.md" target="_blank" rel="noopener noreferrer">Spec v2 (GitHub)</a></td><td>Exact headers, JSON structures, facilitator endpoints, CAIP-2 ids, error codes</td><td>All field names in this project</td></tr>
+<tr><td><a href="https://docs.x402.org/getting-started/quickstart-for-sellers" target="_blank" rel="noopener noreferrer">Seller quickstart</a></td><td>paymentMiddleware, x402ResourceServer.register, route config, exact/upto/batch-settlement, mainnet steps</td><td>seller.ts structure</td></tr><tr><td><a href="https://docs.x402.org/getting-started/quickstart-for-buyers" target="_blank" rel="noopener noreferrer">Buyer quickstart</a></td><td>x402Client, ExactEvmScheme, wrapFetchWithPayment, spend controls (default $1 cap), processResponse, Bazaar discovery</td><td>payclient.ts, buyer.ts, discover.ts</td></tr><tr><td><a href="https://docs.x402.org/core-concepts/network-and-token-support" target="_blank" rel="noopener noreferrer">Networks &amp; Token Support</a></td><td>CAIP-2 ids, EIP-3009 vs Permit2, default USDC per chain, facilitator network list</td><td>Network and asset choices</td></tr><tr><td><a href="https://docs.x402.org/schemes/overview" target="_blank" rel="noopener noreferrer">Payment schemes</a> and <a href="https://docs.x402.org/schemes/batch-settlement" target="_blank" rel="noopener noreferrer">batch settlement</a></td><td>exact, upto, batch-settlement, auth-capture; payment flows; channel lifecycle</td><td>Future-work analysis</td></tr><tr><td><a href="https://docs.x402.org/advanced-concepts/lifecycle-hooks" target="_blank" rel="noopener noreferrer">Lifecycle hooks</a></td><td>server and client hooks (before/after verify, settle, payment creation)</td><td>Spending guard hook, settlement log, payer blocklist</td></tr><tr><td><a href="https://docs.x402.org/extensions/offer-receipt" target="_blank" rel="noopener noreferrer">Signed offers &amp; receipts</a> and <a href="https://docs.x402.org/extensions/bazaar" target="_blank" rel="noopener noreferrer">Bazaar</a></td><td>Server-signed proof of terms and delivery; discovery catalog</td><td>Optional flags SIGNED_RECEIPTS and BAZAAR</td></tr><tr><td><a href="https://docs.x402.org/core-concepts/facilitator" target="_blank" rel="noopener noreferrer">Facilitator</a></td><td>verify, settle, supported; trust model; settlement_pending; timeouts</td><td>Trust and failure answers</td></tr><tr><td>Linux Foundation announcement (14 July 2026)</td><td>x402 Foundation launched, 40 members</td><td>Standards and adoption background</td></tr></tbody></table></section>
+
+<section class="card"><h2>Version differences you must not mix up</h2>
+<div class="scroll"><table><thead><tr><th></th><th>Whitepaper (2025)</th><th>Coinbase launch page</th><th>Spec v2 (Paywave uses this)</th></tr></thead><tbody>
+<tr><td>Request header</td><td>not named</td><td><code>X-PAYMENT</code></td><td><code>PAYMENT-SIGNATURE</code></td></tr>
+<tr><td>402 details</td><td>JSON: maxAmountRequired, payTo, asset</td><td>in the 402 body</td><td><code>PAYMENT-REQUIRED</code> header (base64 JSON)</td></tr>
+<tr><td>Confirmation</td><td>n/a</td><td><code>X-PAYMENT-RESPONSE</code></td><td>settlement response (<code>success</code>, <code>transaction</code>, <code>network</code>, <code>payer</code>)</td></tr>
+<tr><td>Network id</td><td>base-mainnet</td><td>Base / Base Sepolia</td><td>CAIP-2: <code>eip155:84532</code></td></tr>
+<tr><td>Client code</td><td><code>@x402/client</code>, <code>x402Client.fetch</code></td><td>-</td><td><code>@x402/fetch</code> + <code>@x402/core/client</code> + <code>@x402/evm</code>, <code>wrapFetchWithPayment</code></td></tr>
+<tr><td>Server code</td><td><code>@x402/express-middleware</code>, <code>x402PaymentRequired</code></td><td>-</td><td><code>@x402/express</code>: <code>paymentMiddleware</code> + <code>x402ResourceServer</code></td></tr>
+<tr><td>Amount field</td><td>maxAmountRequired</td><td>-</td><td><code>amount</code> (smallest unit, USDC has 6 decimals)</td></tr>
+</tbody></table></div>
+<p class="label" style="margin-top:.5rem">In the viva say: "The whitepaper and launch page describe the first version; I implemented v2 from the current specification."</p></section>
+
+<section class="card"><h2>Whitepaper ideas and Paywave</h2>
+<div class="scroll"><table><thead><tr><th>Idea in the whitepaper</th><th>In Paywave?</th><th>Where</th></tr></thead><tbody>
+<tr><td>No accounts, API keys or subscriptions</td><td><span class="badge b-ok">Yes</span></td><td>Every /v1 route and every provider API needs only a wallet</td></tr>
+<tr><td>Per-request pricing from $0.001</td><td><span class="badge b-ok">Yes</span></td><td>/v1/data/validate starts at $0.001</td></tr>
+<tr><td>EIP-712 signed authorization</td><td><span class="badge b-ok">Yes</span></td><td>@x402/fetch signs EIP-3009 typed data</td></tr>
+<tr><td>Replay protection (nonce, expiry)</td><td><span class="badge b-ok">Yes</span></td><td>Each authorization has a unique 32-byte nonce and validBefore time</td></tr>
+<tr><td>Amount may not exceed the maximum</td><td><span class="badge b-ok">Yes</span></td><td>Spending guard checks the price before signing; value mismatch is rejected</td></tr>
+<tr><td>No chargebacks (finality)</td><td><span class="badge b-ok">Yes</span></td><td>On-chain transfer; Paywave adds ReceiptLog as proof</td></tr>
+<tr><td>Agents pay per use</td><td><span class="badge b-ok">Yes</span></td><td>agent.ts buys only within the budget</td></tr>
+<tr><td>Dynamic or tiered prices</td><td><span class="badge b-ok">Yes</span></td><td>Demand tiers 1x, 1.5x, 2x</td></tr>
+<tr><td>Batched settlement, payment channels</td><td><span class="badge b-402">Future work</span></td><td>Now an official scheme: batch-settlement</td></tr>
+<tr><td>Solana and other chains</td><td><span class="badge b-402">Future work</span></td><td>Seller accepts only Base Sepolia</td></tr>
+<tr><td>MCP (agent tool protocol) integration</td><td><span class="badge b-402">Future work</span></td><td>Official guide: MCP server with x402 (docs.x402.org/guides/mcp-server-with-x402)</td></tr>
+<tr><td>Usage-based billing</td><td><span class="badge b-402">Future work</span></td><td>upto scheme with setSettlementOverrides</td></tr>
+<tr><td>Sign-In with Ethereum for personal prices</td><td><span class="badge b-402">Future work</span></td><td>Spec mentions SIWE for authenticated pricing</td></tr>
+</tbody></table></div></section>
+
+<section class="card"><h2>Blockchain integration in Paywave</h2>
+<table><tbody>
+<tr><td><b>Network</b></td><td>Base Sepolia (testnet, chain 84532), an Ethereum layer 2</td></tr>
+<tr><td><b>Asset</b></td><td>USDC, which supports EIP-3009 (transfer by signed authorization)</td></tr>
+<tr><td><b>Who pays gas</b></td><td>The facilitator submits the transfer, so the buyer needs only USDC</td></tr>
+<tr><td><b>Facilitator</b></td><td>x402.org/facilitator (public testnet): POST /verify, POST /settle, GET /supported</td></tr>
+<tr><td><b>Smart contract</b></td><td>ReceiptLog: stores buyer, route, amount and a SHA-256 commitment per paid call</td></tr>
+<tr><td><b>On-chain proof</b></td><td>Anyone can verify a receipt from the commitment without seeing the data</td></tr>
+</tbody></table></section>
+
+<section class="card"><h2>x402 error codes (spec v2)</h2>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead><tbody><tr><td><code>insufficient_funds</code></td><td>The buyer wallet does not hold enough of the token.</td><td>Fund the buyer with Base Sepolia USDC (faucet.circle.com).</td></tr><tr><td><code>invalid_network</code></td><td>The payment is for a different network than the seller accepts.</td><td>Use Base Sepolia (eip155:84532) on both sides.</td></tr><tr><td><code>invalid_payload</code></td><td>The signed payment could not be read.</td><td>Update @x402/fetch and @x402/evm to matching versions.</td></tr><tr><td><code>invalid_payment_requirements</code></td><td>The chosen requirements do not match what the seller offered.</td><td>Re-request the price (the tier may have changed) and pay again.</td></tr><tr><td><code>invalid_scheme</code></td><td>The payment scheme is wrong for this route.</td><td>Use the 'exact' scheme.</td></tr><tr><td><code>unsupported_scheme</code></td><td>The facilitator does not support this scheme or network.</td><td>Check GET /supported on the facilitator.</td></tr><tr><td><code>invalid_x402_version</code></td><td>Client and server speak different x402 versions (v1 uses X-PAYMENT, v2 uses PAYMENT-SIGNATURE).</td><td>Use v2 packages on both sides.</td></tr><tr><td><code>invalid_transaction_state</code></td><td>The on-chain transfer did not succeed.</td><td>Check the transaction on Basescan and retry.</td></tr><tr><td><code>unexpected_verify_error</code></td><td>The facilitator failed while verifying.</td><td>Retry; check x402.org/facilitator is reachable.</td></tr><tr><td><code>unexpected_settle_error</code></td><td>The facilitator failed while settling.</td><td>Retry; the payment may not have been charged.</td></tr><tr><td><code>invalid_exact_evm_payload_authorization_valid_after</code></td><td>The authorization is not valid yet (validAfter is in the future).</td><td>Check the buyer's clock.</td></tr><tr><td><code>invalid_exact_evm_payload_authorization_valid_before</code></td><td>The authorization expired (validBefore passed).</td><td>Retry quickly; check the buyer's clock.</td></tr><tr><td><code>invalid_exact_evm_payload_authorization_value_mismatch</code></td><td>The signed amount differs from the price.</td><td>The price changed with demand; fetch /price and pay again.</td></tr><tr><td><code>invalid_exact_evm_payload_signature</code></td><td>The EIP-712 signature does not match the payer.</td><td>Use the same key that holds the USDC.</td></tr><tr><td><code>invalid_exact_evm_payload_recipient_mismatch</code></td><td>The authorization pays a different address than payTo.</td><td>Check SELLER_ADDRESS in the seller's .env.</td></tr><tr><td><code>settlement_pending</code></td><td>Not final yet: the transaction may still confirm.</td><td>Wait a few seconds and check the transaction hash.</td></tr></tbody></table></div></section>
+
+
+<section class="card"><h2>Payment schemes (official docs)</h2>
+<div class="scroll"><table><thead><tr><th>Scheme</th><th>What it does</th><th>Good for</th><th>Paywave</th></tr></thead><tbody>
+<tr><td><code>exact</code></td><td>Client pays the exact advertised price</td><td>Fixed-price endpoints</td><td><span class="badge b-ok">Used</span></td></tr>
+<tr><td><code>upto</code></td><td>Client authorizes a maximum; server settles only the usage (<code>setSettlementOverrides</code>); "0" means no charge</td><td>LLM tokens, compute, bytes served</td><td><span class="badge b-402">Future work</span></td></tr>
+<tr><td><code>batch-settlement</code></td><td>Deposit once into escrow, sign off-chain vouchers per request, seller claims on-chain in batches</td><td>Very high call volume</td><td><span class="badge b-402">Future work</span></td></tr>
+<tr><td><code>auth-capture</code></td><td>Funds held in escrow, then captured, voided or refunded after the resource is served</td><td>Refundable payments</td><td><span class="badge b-402">Future work (fixes "no refunds")</span></td></tr>
+</tbody></table></div>
+<p class="label" style="margin-top:.5rem">Payment flows: <b>authorization</b> (verify first, settle after the handler; default), <b>upfront</b> (settle before the handler), <b>escrow</b> (settle before and after).</p></section>
+
+<section class="card"><h2>Batch settlement in 6 steps</h2>
+<ol style="padding-left:1.2rem;display:grid;gap:.3rem;font-size:.85rem">
+<li><b>Deposit</b>: client puts USDC into an on-chain escrow channel once.</li>
+<li><b>Voucher</b>: each request carries a signed cumulative voucher.</li>
+<li><b>Verify</b>: the server checks the voucher and answers immediately, with no on-chain wait.</li>
+<li><b>Claim</b>: the seller claims the latest vouchers of many channels in one transaction.</li>
+<li><b>Settle</b>: claimed funds go to the receiver.</li>
+<li><b>Refund</b>: idle channels are refunded cooperatively.</li>
+</ol>
+<p class="label" style="margin-top:.5rem">Why it matters: one transfer per $0.001 call is wasteful at volume; batching cuts on-chain cost. Paywave settles each call (exact) because that is simplest to demonstrate.</p></section>
+
+<section class="card"><h2>Networks, tokens and facilitators</h2>
+<div class="scroll"><table><thead><tr><th>Item</th><th>Fact (docs.x402.org)</th></tr></thead><tbody>
+<tr><td>Network ids</td><td>CAIP-2: <code>eip155:84532</code> Base Sepolia, <code>eip155:8453</code> Base, <code>solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1</code> Solana devnet; any EVM chain works as <code>eip155:&lt;chainId&gt;</code></td></tr>
+<tr><td>EVM transfer methods</td><td><b>EIP-3009</b> (tokens with transferWithAuthorization, e.g. USDC; one signature, simplest) and <b>Permit2</b> (any ERC-20; needs a one-time approval)</td></tr>
+<tr><td>Gas</td><td>Both methods are gasless for the buyer; the facilitator sponsors gas</td></tr>
+<tr><td>Base Sepolia USDC</td><td><code>0x036CbD53842c5426634e7929541eC2318f3dCF7e</code>, 6 decimals (the address Paywave uses)</td></tr>
+<tr><td>Base mainnet USDC</td><td><code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code></td></tr>
+<tr><td>"$0.001" price strings</td><td>Use the chain's default stablecoin; other chains need an explicit token amount</td></tr>
+<tr><td>x402.org facilitator</td><td>Testnet only: Base Sepolia, Solana devnet, Stellar, Aptos, Hedera and XRPL testnets</td></tr>
+<tr><td>Mainnet</td><td>Use a production facilitator (for example <code>https://api.cdp.coinbase.com/platform/v2/x402</code>); never reuse x402.org for mainnet</td></tr>
+<tr><td>Other ecosystems</td><td>Solana, TON, Algorand, Stellar, Aptos, Hedera, Keeta, NEAR, Concordium, XRPL, Cardano, Sui, Canton</td></tr>
+</tbody></table></div></section>
+
+<section class="card"><h2>The facilitator, precisely</h2>
+<table><tbody>
+<tr><td><b>Job</b></td><td>Verify the signed payment, settle it on-chain, return the result</td></tr>
+<tr><td><b>Endpoints</b></td><td><code>POST /verify</code>, <code>POST /settle</code>, <code>GET /supported</code></td></tr>
+<tr><td><b>Trust</b></td><td>It does not hold funds; it can only execute what the client signed. The seller relies on its answers.</td></tr>
+<tr><td><b>Timeout</b></td><td>A settle timeout is indeterminate: the transfer may still have happened</td></tr>
+<tr><td><b>settlement_pending</b></td><td>Broadcast but not yet confirmed; the facilitator reconciles instead of sending twice</td></tr>
+<tr><td><b>Fees</b></td><td>Not stated by the docs; ask each provider. The protocol itself charges none.</td></tr>
+</tbody></table></section>
+
+<section class="card"><h2>Lifecycle hooks and how Paywave uses them</h2>
+<div class="scroll"><table><thead><tr><th>Hook</th><th>When</th><th>Paywave</th></tr></thead><tbody>
+<tr><td><code>client.onBeforePaymentCreation</code></td><td>Before signing</td><td><span class="badge b-ok">Spending guard (per-call cap + daily budget)</span></td></tr>
+<tr><td><code>server.onBeforeVerify</code></td><td>Before verification</td><td><span class="badge b-ok">Payer blocklist (BLOCKED_PAYERS)</span></td></tr>
+<tr><td><code>server.onAfterSettle</code></td><td>After the transfer</td><td><span class="badge b-ok">Settlement log with the real tx hash</span></td></tr>
+<tr><td><code>server.onVerifiedPaymentCanceled</code></td><td>Verified but not settled</td><td><span class="badge b-402">Future work</span></td></tr>
+<tr><td><code>httpServer.onProtectedRequest</code></td><td>Before payment</td><td><span class="badge b-402">Future work (free API-key access)</span></td></tr>
+<tr><td><code>httpClient.onPaymentRequired</code></td><td>On a 402</td><td><span class="badge b-402">Future work</span></td></tr>
+</tbody></table></div>
+<p class="label" style="margin-top:.5rem">Client SDK spendControls run before these hooks; the SDK default cap is $1 per payment.</p></section>
+
+<section class="card"><h2>Official extensions and your ReceiptLog</h2>
+<table><tbody>
+<tr><td><b>Signed Offers &amp; Receipts</b></td><td>The server signs an <i>offer</i> (resourceUrl, network, amount, payTo, validUntil) on every 402 and a <i>receipt</i> (resourceUrl, payer, network, issuedAt, optional txHash) on every 200. EIP-712 or JWS. Uses a dedicated signing key, not the payTo wallet. Optional flag <code>SIGNED_RECEIPTS=on</code>.</td></tr>
+<tr><td><b>Bazaar</b></td><td>A discovery catalog of payable APIs and MCP tools. Sellers add <code>declareDiscoveryExtension</code>; buyers list resources from a facilitator. Early stage; listing is free. Optional flag <code>BAZAAR=on</code>; buyers run <code>npm run discover</code>.</td></tr>
+<tr><td><b>Your ReceiptLog</b></td><td>Different and complementary: it writes a SHA-256 commitment of the delivered body on-chain; the official receipt is a signed statement from the server. Say: "mine proves what was delivered, theirs proves the server's terms and delivery claim."</td></tr>
+</tbody></table></section>
+
+<section class="card"><h2>Cost comparison (whitepaper)</h2>
+<div class="scroll"><table><thead><tr><th>Rail</th><th>Typical fee</th><th>Settlement</th><th>Chargeback</th></tr></thead><tbody>
+<tr><td>Credit card</td><td>$0.30 + 2.9%</td><td>Days (batch)</td><td>Yes, up to 120 days</td></tr>
+<tr><td>PayPal</td><td>about 3% + markup</td><td>Instant authorization, days to settle</td><td>Yes</td></tr>
+<tr><td>Stripe (Pay with Crypto)</td><td>1.5%+</td><td>Depends on chain</td><td>No</td></tr>
+<tr><td>Ethereum L1</td><td>$1-$5 + gas</td><td>1-2 min</td><td>No</td></tr>
+<tr><td>x402 on Base</td><td>Free protocol; gas under $0.0001</td><td>about 200 ms</td><td>No</td></tr>
+</tbody></table></div>
+<p class="label" style="margin-top:.5rem">Whitepaper example prices: $0.02 market data, $0.005 image classification, $0.10 audio clip, $0.25 news article, $0.50 GPU-minute. Paywave: $0.001 to $0.01.</p></section>
+
+<section class="card"><h2>Old way vs x402 (x402.org)</h2>
+<div class="scroll"><table><thead><tr><th>Old way (5 steps)</th><th>With x402 (3 steps)</th></tr></thead><tbody>
+<tr><td>1. Create an account with the API provider</td><td>1. Agent sends a request and gets 402 Payment Required</td></tr>
+<tr><td>2. Add a payment method (KYC)</td><td>2. Agent pays instantly with stablecoins</td></tr>
+<tr><td>3. Buy credits or a subscription</td><td>3. API access is granted</td></tr>
+<tr><td>4. Manage and rotate an API key</td><td>No key to store or rotate</td></tr>
+<tr><td>5. Make a payment (fees, chargebacks)</td><td>No chargebacks</td></tr>
+</tbody></table></div></section>
+
+<section class="card"><h2>Who is behind x402</h2>
+<ul style="padding-left:1.1rem;display:grid;gap:.3rem;font-size:.85rem">
+<li><b>6 May 2025:</b> Coinbase launches x402; whitepaper authors Erik Reppel, Ronnie Caspers, Kevin Leffew, Danny Organ, Dan Kim, Nemil Dalal. Launch collaborators: AWS, Anthropic, Circle, NEAR.</li>
+<li><b>14 July 2026:</b> The Linux Foundation announces the operational launch of the x402 Foundation; Coinbase has contributed the protocol. 40 organizations have joined since April.</li>
+<li><b>Premier members include:</b> Adyen, AWS, American Express, Circle, Cloudflare, Coinbase, Fiserv, Google, Mastercard, Monad Foundation, MoonPay, Ripple, Shopify, Solana Foundation, Stellar Development Foundation, Stripe, Visa.</li>
+<li>The foundation says the protocol supports payment types from stablecoins to traditional cards.</li>
+</ul></section>
+
+<section class="card"><h2>Official dynamic pricing and economics</h2>
+<p>In the route config, <code>price</code> may be a function <code>(context) =&gt; Price | Promise&lt;Price&gt;</code> (also <code>payTo</code>). It runs on every request, including the unpaid 402 round. Paywave uses it for demand tiers, with a 5 second tier cache so the quoted and the signed amount match.</p>
+<p>Facilitator cost: the CDP production facilitator gives 1,000 settlements per month free, then $0.001 each. A $0.001 route therefore nets $0 after the free tier; set <code>FACILITATOR_FEE_USD</code> to see net per call in <code>/price</code> and <code>/stats</code>. The testnet facilitator is free.</p></section>
+<section class="card"><h2>Compliance, refunds, errors</h2>
+<ul><li>Production facilitators screen payers (OFAC / KYT); a blocked payer gets <code>kyt_risk_detected</code>. Paywave also has its own <code>BLOCKED_PAYERS</code> hook.</li>
+<li>Refunds: x402 has no built-in refund for <code>exact</code>; send a normal transfer back to the payer recorded in <code>/settlements</code> (future work). The <code>auth-capture</code> escrow scheme is the refundable option.</li>
+<li>Client spend controls: <code>maxAmountPerPayment</code> (used here, per call) and a cumulative cap; violations raise SpendControlError before any hook runs.</li></ul></section>
+<section class="card"><h2>Other schemes, MCP and gas sponsoring</h2>
+<ul><li><b>upto</b>: Permit2, authorize a maximum and settle the real usage (0 = no charge).</li>
+<li><b>batch-settlement</b>: escrow channel, off-chain cumulative vouchers, batched claims. Cuts per-call gas and fee for micro-payments, at the cost of channel setup and funds locked.</li>
+<li><b>MCP</b>: <code>@x402/mcp</code> <code>createPaymentWrapper</code> makes an AI tool paid; a natural extension of the agent.</li>
+<li><b>Gas sponsoring</b>: EIP-2612 permit or ERC-20 approval extensions let Permit2 payers who hold no ETH still pay.</li>
+<li><b>HTTP 402</b>: reserved since HTTP/1.1; x402 v2 headers are PAYMENT-REQUIRED, PAYMENT-SIGNATURE, PAYMENT-RESPONSE.</li></ul></section>
+<section class="card"><h2>Exact scheme details (docs.x402.org)</h2>
+<ul><li><b>EVM transfer methods:</b> <code>eip3009</code> (token's own transferWithAuthorization, USDC, the default) or <code>permit2</code> (any ERC-20, may need a one-time approval).</li>
+<li><b>Payment flows:</b> <code>authorization</code> (default: verify, run handler, settle) or <code>upfront</code> (<code>extra.paymentFlow</code>: settle first, useful when finality is needed before the work runs).</li>
+<li><b>Gas sponsoring (Permit2 only):</b> EIP-2612 <code>permit()</code> signed off-chain and settled via <code>settleWithPermit</code>; ERC-20 approval extension as the fallback for tokens without EIP-2612. Missing allowance gives <code>412 permit2_allowance_required</code>. Not for smart-contract wallets.</li>
+<li><b>Paywave uses:</b> exact + eip3009 on Base Sepolia USDC, so no approval and no gas for the buyer.</li></ul></section>
+<section class="card"><h2>upto in detail</h2>
+<p>Route price = maximum; the handler calls <code>setSettlementOverrides(res, {amount})</code> with raw units, <code>"50%"</code> or <code>"$0.05"</code>; <code>"0"</code> means no charge. EVM uses Permit2 bound to the facilitator address; Solana uses a payment-channel escrow (a zero settle still costs a transaction). Clients that call both kinds of route register both exact and upto. Good fit for an LLM-backed API route billed by usage.</p></section>
+<section class="card"><h2>Wallet compatibility</h2>
+<table><tr><th>Wallet</th><th>Works</th></tr>
+<tr><td>Plain EOA</td><td>all schemes (low-s signatures)</td></tr>
+<tr><td>Deployed smart account (ERC-1271)</td><td>all schemes via isValidSignature</td></tr>
+<tr><td>Counterfactual (ERC-6492)</td><td>EIP-3009 flows only, factory must be allowlisted</td></tr>
+<tr><td>ERC-7702, permissive delegate</td><td>all schemes</td></tr>
+<tr><td>ERC-7702, strict delegate</td><td>fails with the default client</td></tr></table>
+<p>Check with <code>eth_getCode</code>: empty = EOA, <code>0xef0100</code> prefix = 7702 delegation, other = smart account. Use a plain EOA test wallet for this project.</p></section>
+<section class="card"><h2>v1 to v2 migration table</h2>
+<table><tr><th>v1</th><th>v2</th></tr>
+<tr><td>X-PAYMENT / X-PAYMENT-RESPONSE</td><td>PAYMENT-SIGNATURE / PAYMENT-RESPONSE</td></tr>
+<tr><td>base-sepolia, base</td><td>eip155:84532, eip155:8453</td></tr>
+<tr><td>solana-devnet, solana</td><td>solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1, solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp</td></tr>
+<tr><td>x402, x402-express, x402-fetch</td><td>@x402/core, @x402/express, @x402/fetch (+ @x402/evm, @x402/svm)</td></tr>
+<tr><td>withPaymentInterceptor</td><td>wrapAxiosWithPayment + x402Client.register("eip155:*", ...)</td></tr></table>
+<p>The facilitator accepts both versions, so a v2 server can serve v1 clients. Hand-written Bazaar schemas fail silently in v2: use <code>declareDiscoveryExtension()</code>, as Paywave does.</p></section>
+<section class="card"><h2>Honest limits of the sources</h2>
+<ul style="padding-left:1.1rem;display:grid;gap:.3rem;font-size:.85rem">
+<li>The whitepaper gives no header names and does not describe the facilitator trust model.</li>
+<li>The whitepaper mixes <code>payTo/asset</code> and <code>paymentAddress/assetAddress</code> and shows both ethereum-mainnet and base-mainnet; treat it as a concept paper, not the spec.</li>
+<li>x402.org and Coinbase statements such as "production-ready", "audited" and "millions of transactions" are the publishers' own claims, not independently checked.</li>
+<li>The Coinbase page predates v2, so its header names are the old ones.</li>
+<li>The whitepaper's code samples use packages (<code>@x402/express-middleware</code>, <code>@x402/client</code>) that the current docs replace with <code>@x402/express</code>, <code>@x402/fetch</code> and <code>@x402/evm</code>. Do not copy them.</li>
+<li>The whitepaper says "$0.001 cents"; it means $0.001. Its settlement list (channels, batching) is a concept; the official docs now define it as the batch-settlement scheme.</li>
+<li>Figures like "200 ms" and "under $0.0001 gas" are the whitepaper's claims, not measured by this project. Use <code>npm run bench</code> for your own numbers.</li>
+</ul></section>
+</main><script src="icons.js"></script>
+</body></html>

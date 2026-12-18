@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Provider Console</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
+<style>form.f{display:grid;gap:.5rem;max-width:520px}label{display:grid;gap:.2rem;font-size:.9rem}input,select,textarea{padding:.5rem;border-radius:8px;border:1px solid #2a4a4a;background:transparent;color:inherit;font:inherit}.msg{min-height:1.2rem}.sm{font-size:.82rem;word-break:break-all}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Provider Console</h1><p>Register your API and get paid per request, straight to your wallet</p></div></div>
+<main class="page">
+<section class="card" id="authBox"><h2>Account</h2>
+  <p id="who" class="label">Checking session...</p>
+  <p id="authMsg" role="status" aria-live="polite"></p>
+  <form class="f" id="authForm"><label>Email<input id="email" type="email" autocomplete="username" required></label>
+  <label>Password (10+ characters, letters and digits)<input id="pw" type="password" autocomplete="current-password" required minlength="10"></label>
+  <div class="row"><button type="submit" data-a="login">Log in</button><button type="submit" data-a="register">Create provider account</button><button type="button" id="logout" hidden>Log out</button></div></form>
+  </section>
+<section class="card" id="regBox" hidden><h2>Register an API</h2>
+  <p id="regMsg" role="status" aria-live="polite"></p>
+  <form class="f" id="regForm"><label>Name<input id="n" required minlength="3" maxlength="60"></label>
+  <label>Description<textarea id="d" required minlength="10" maxlength="400" rows="2"></textarea></label>
+  <label>Category<select id="c"></select></label>
+  <label>Endpoint (https, public, returns JSON or text)<input id="e" type="url" placeholder="https://api.yourdomain.com/v1/thing" required></label>
+  <label>Price per request in USD (/bin/bash.0001 to 0)<input id="p" type="number" step="0.0001" min="0.0001" max="10" value="0.002" required></label>
+  <label>Payout wallet (receives the USDC)<input id="w" placeholder="0x..." required pattern="0x[0-9a-fA-F]{40}"></label>
+  <button type="submit">Submit for verification</button></form></section>
+<section class="card" id="mineBox" hidden><h2>My APIs</h2><div id="mine"></div></section>
+<section class="card" id="adminBox" hidden><h2>Admin: review queue</h2><div id="admin"></div></section>
+<section class="card"><h2>How publishing works</h2><ol><li>Create an account and verify your email.</li><li>Register the API: name, category, endpoint, price, payout wallet.</li><li>Prove you own the endpoint: put the challenge text at <code>/.well-known/paywave-&lt;id&gt;.txt</code> on your domain.</li><li>Prove you control the payout wallet: sign the message with MetaMask.</li><li>An admin approves it and it appears in the Marketplace.</li></ol>
+<p class="label">Buyers pay your wallet directly in USDC through x402. If your endpoint fails, the buyer is not charged. Changing the endpoint or wallet sends the API back through verification.</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,"");
+function el(t,props,kids){var e=document.createElement(t);for(var k in props||{})e[k]=props[k];(kids||[]).forEach(function(c){e.append(c)});return e}
+function $(i){return document.getElementById(i)}
+function call(m,u,b){return fetch(API+u,{method:m,credentials:"include",headers:{"content-type":"application/json"},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j})})}
+var role=null;
+function refresh(){call("GET","/auth/me").then(function(m){role=m.loggedIn?m.role:null;
+  $("who").textContent=m.loggedIn?"Logged in as "+m.email+" ("+m.role+")":"Not logged in.";
+  $("authForm").hidden=m.loggedIn;$("logout").hidden=!m.loggedIn;$("logout").type="button";
+  $("regBox").hidden=!(m.loggedIn&&(m.role==="provider"||m.role==="admin"));$("mineBox").hidden=$("regBox").hidden;$("adminBox").hidden=m.role!=="admin";
+  if(m.loggedIn){loadMine();if(m.role==="admin")loadAdmin()}}).catch(function(){$("who").textContent="Server not reachable (run npm run seller; demo mode has no accounts)."})}
+$("authForm").onsubmit=function(e){e.preventDefault();var a=e.submitter&&e.submitter.dataset.a||"login";
+  call("POST","/auth/"+a,{email:$("email").value,password:$("pw").value}).then(function(j){$("authMsg").textContent=a==="register"?(j.message+(j.devVerifyLink?" Dev link: "+j.devVerifyLink:" (the link is printed in the seller console until an email service is connected)")):"Logged in.";if(a==="login")refresh()}).catch(function(x){$("authMsg").textContent=x.message})};
+$("logout").onclick=function(){call("POST","/auth/logout",{}).then(refresh)};
+fetch(API+"/marketplace").then(function(r){return r.json()}).then(function(d){d.categories.forEach(function(c){$("c").append(el("option",{value:c.id,textContent:c.name+(c.sensitive?" (sensitive)":"")}))})}).catch(function(){});
+$("regForm").onsubmit=function(e){e.preventDefault();
+  call("POST","/provider/apis",{name:$("n").value,description:$("d").value,category:$("c").value,endpoint:$("e").value,priceUsd:Number($("p").value),wallet:$("w").value}).then(function(){$("regMsg").textContent="Submitted. Now prove ownership below.";$("regForm").reset();loadMine()}).catch(function(x){$("regMsg").textContent=x.message})};
+function toHex(s){return "0x"+Array.from(new TextEncoder().encode(s)).map(function(b){return b.toString(16).padStart(2,"0")}).join("")}
+function mineCard(a){
+  var msg=el("p",{className:"sm"});
+  var http=el("button",{textContent:"Check domain file"});http.onclick=function(){call("POST","/provider/apis/"+a.id+"/verify-http",{}).then(function(){msg.textContent="Domain verified.";loadMine()}).catch(function(x){msg.textContent=x.message+(a.ownership?" (looked at "+a.ownership.challengeFileUrl+")":"")})};
+  var sig=el("button",{textContent:"Sign with MetaMask"});sig.onclick=function(){
+    if(!window.ethereum){msg.textContent="MetaMask not found.";return}
+    window.ethereum.request({method:"eth_requestAccounts"}).then(function(acc){
+      if(acc[0].toLowerCase()!==a.wallet.toLowerCase()){msg.textContent="Switch MetaMask to the payout wallet "+a.wallet;return}
+      return window.ethereum.request({method:"personal_sign",params:[toHex(a.ownership.walletMessageToSign),acc[0]]}).then(function(s){return call("POST","/provider/apis/"+a.id+"/verify-wallet",{signature:s}).then(function(){msg.textContent="Wallet verified.";loadMine()})})}).catch(function(x){msg.textContent=x.message||"Signing cancelled"})};
+  return el("article",{className:"card"},[el("h3",{textContent:a.name}),el("span",{className:"badge "+(a.status==="published"?"b-ok":"b-402"),textContent:a.status.replace("_"," ")}),
+    el("p",{className:"sm",textContent:"Route "+a.route+" · $"+a.priceUsd.toFixed(4)+" · "+a.calls+" calls · earned $"+(a.earnedMicro/1e6).toFixed(4)}),
+    el("p",{className:"sm",textContent:"Domain proof: "+(a.ownershipVerifiedAt?"done":"missing")+" · Wallet proof: "+(a.walletProven?"done":"missing")}),
+    a.status==="pending"||a.status==="ownership_verified"?el("div",{},[el("p",{className:"sm",textContent:"1. Serve this text at "+a.ownership.challengeFileUrl+": "+a.ownership.fileContents}),el("p",{className:"sm",textContent:"2. Sign: "+a.ownership.walletMessageToSign}),el("div",{className:"row"},[http,sig])]):el("span"),msg]);
+}
+function loadMine(){call("GET","/provider/apis").then(function(d){var m=$("mine");m.textContent="";if(!d.apis.length)m.append(el("p",{className:"empty",textContent:"No APIs yet."}));d.apis.forEach(function(a){m.append(mineCard(a))})}).catch(function(){})}
+function loadAdmin(){call("GET","/admin/apis").then(function(d){var m=$("admin");m.textContent="";
+  d.apis.forEach(function(a){var row=el("div",{className:"row"},[el("span",{textContent:a.name+" · "+a.ownerEmail+" · "+a.status+" · domain "+(a.ownershipVerified?"ok":"no")+" · wallet "+(a.walletProven?"ok":"no")+" · "+a.endpoint})]);
+    ["approve","reject","suspend"].forEach(function(act){var b=el("button",{textContent:act});b.onclick=function(){call("POST","/admin/apis/"+a.id+"/"+act,{}).then(loadAdmin).catch(function(x){alert(x.message)})};row.append(b)});m.append(row)});
+  if(!d.apis.length)m.append(el("p",{className:"empty",textContent:"Nothing to review."}))}).catch(function(){})}
+refresh();
+})();
+</script><script src="icons.js"></script>
+</body></html>

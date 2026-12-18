@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave API Marketplace</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
+<style>.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.8rem}.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}.chip{border:1px solid #2a4a4a;background:transparent;color:inherit;border-radius:999px;padding:.25rem .7rem;cursor:pointer}.chip[aria-pressed=true]{background:#0b6e6e;color:#fff}.price{font-size:1.25rem;font-weight:700}.sm{font-size:.82rem;opacity:.8;word-break:break-all}input[type=search]{width:100%;padding:.5rem;border-radius:8px}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>API Marketplace</h1><p>Pay per request in USDC. No accounts, API keys or subscriptions for buyers.</p>
+<p id="net" class="sm" aria-live="polite">Loading marketplace...</p></div></div>
+<main class="page">
+<section class="card"><input id="q" type="search" placeholder="Search APIs (validation, weather, currency...)" aria-label="Search APIs"><div class="chips" id="chips" role="group" aria-label="Categories"></div></section>
+<section class="grid" id="grid" aria-live="polite"></section>
+<section class="card"><h2>Sensitive categories</h2><p>Healthcare, finance and personal-data APIs need privacy, consent and regulatory safeguards from the provider. Paywave verifies who owns an API and where payment goes; it does not certify compliance. Never send real patient or card data to a test API.</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),base=API||location.origin,data=null,cat="all";
+function el(t,props,kids){var e=document.createElement(t);for(var k in props||{})e[k]=props[k];(kids||[]).forEach(function(c){e.append(c)});return e}
+function qs(ex){return ex?"?"+new URLSearchParams(ex).toString():""}
+function card(a){
+  var catName=(data.categories.find(function(c){return c.id===a.category})||{}).name||a.category;
+  var url=base+a.route+qs(a.example);
+  var out=el("pre",{hidden:true,className:"sm"});
+  var tryBtn=el("button",{textContent:"Try (see the 402)"});
+  tryBtn.onclick=function(){out.hidden=false;out.textContent="Asking without paying...";
+    fetch(url).then(function(r){var h=r.headers.get("payment-required"),d="";try{d=JSON.stringify(JSON.parse(atob(h)),null,1).slice(0,700)}catch(e){}out.textContent="HTTP "+r.status+(r.status===402?" Payment Required\n"+d:"")}).catch(function(){out.textContent="Could not reach the server."})};
+  var copy=el("button",{textContent:"Copy curl"});copy.onclick=function(){navigator.clipboard&&navigator.clipboard.writeText('curl -i "'+url+'"')};
+  var meta=a.builtIn?"Built in by Paywave":"Provider "+a.provider.slice(0,6)+"..."+a.provider.slice(-4)+(a.health?(a.health.ok?" · online":" · health check failing"):"");
+  return el("article",{className:"card"},[el("span",{className:"badge b-402",textContent:catName}),el("h3",{textContent:a.name}),el("p",{textContent:a.description}),el("div",{className:"price",textContent:"$"+a.priceUsd.toFixed(4)+" / request"}),el("p",{className:"sm",textContent:a.route+" · "+meta}),el("div",{className:"row"},[tryBtn,copy]),out]);
+}
+function render(){
+  var q=document.getElementById("q").value.toLowerCase(),g=document.getElementById("grid");g.textContent="";
+  var list=data.apis.filter(function(a){return(cat==="all"||a.category===cat)&&(a.name+" "+a.description).toLowerCase().indexOf(q)>-1});
+  if(!list.length)g.append(el("p",{className:"empty",textContent:"No APIs match. Providers can add theirs on the Provider page."}));
+  list.forEach(function(a){g.append(card(a))});
+}
+function chips(){var c=document.getElementById("chips");c.textContent="";
+  [{id:"all",name:"All"}].concat(data.categories).forEach(function(k){var b=el("button",{className:"chip",textContent:k.name});b.setAttribute("aria-pressed",String(k.id===cat));b.onclick=function(){cat=k.id;chips();render()};c.append(b)})}
+fetch(API+"/marketplace").then(function(r){return r.json()}).then(function(d){data=d;document.getElementById("net").textContent="Network: "+d.network+" · "+d.apis.length+" APIs";chips();render();document.getElementById("q").oninput=render})
+ .catch(function(){document.getElementById("grid").append(el("p",{className:"empty",textContent:"Could not load the marketplace. Is the seller running?"}))});
+})();
+</script><script src="icons.js"></script>
+</body></html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Blockchain role and live ledger</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
+<style>
+.page{max-width:68rem;margin:0 auto;padding:1rem;display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
+.page .card{overflow-x:auto}
+.three{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}
+.three>div{background:var(--elev);border:1px solid var(--border);border-radius:10px;padding:.8rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--border);vertical-align:top}
+.chain{display:flex;gap:.6rem;overflow-x:auto;padding:.4rem 0;align-items:stretch}
+.blk{flex:0 0 11.5rem;background:var(--elev);border:2px solid var(--border);border-radius:10px;padding:.55rem;cursor:pointer;font-size:.72rem}
+.blk:hover,.blk.sel{border-color:var(--gold)}.blk.bad{border-color:var(--rose);background:#3a1f1a}
+.blk b{display:block;font-size:.85rem;color:var(--gold)}.mono{font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.link{align-self:center;color:var(--muted);font-size:1.2rem}
+.tree{display:grid;gap:.5rem;margin-top:.6rem}.lvl{display:flex;gap:.4rem;justify-content:center;flex-wrap:wrap}
+.nd{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:.25rem .4rem;font-size:.68rem}
+.nd.path{border-color:var(--gold);color:var(--gold)}.nd.sib{border-color:var(--blue);color:var(--blue)}.nd.root{border-color:var(--ok);color:var(--ok)}
+.ok{color:var(--ok)}.no{color:var(--rose)}
+select,input,button{font:inherit}button{cursor:pointer}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.5rem 0}
+ol.lst{padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem;color:var(--text)}
+</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Where the blockchain plays a role</h1><p>Money, receipts and an audit ledger you can check yourself</p></div></div>
+<main class="page">
+
+<section class="card"><h2>Three places the blockchain is used</h2>
+<div class="three">
+<div><b>1. The payment itself</b><p>The buyer signs a USDC transfer. The facilitator submits it to Base Sepolia. The seller's wallet is paid on a public chain. No card, no bank, no account, no refund-by-the-seller trick.</p></div>
+<div><b>2. The receipt</b><p>Each reply is hashed: SHA-256(nonce + body). Only that hash goes into the ReceiptLog contract. Later, anyone holding the reply and nonce can prove it existed and was not edited.</p></div>
+<div><b>3. The audit ledger</b><p>Paid calls are grouped into blocks. Each block has a Merkle root, a timestamp and the previous block's hash. This page checks the whole chain in your browser.</p></div>
+</div></section>
+
+<section class="card"><h2>What it protects against</h2>
+<table><thead><tr><th>Threat</th><th>Defence</th><th>Concept</th></tr></thead><tbody>
+<tr><td>Seller says "you never paid" or buyer says "I paid"</td><td>The transfer is on a public chain; the tx hash is in the settlement list</td><td>Distributed ledger</td></tr>
+<tr><td>Someone edits an old record</td><td>Its hash changes, the Merkle root changes, every later block link breaks</td><td>Hash pointers, Merkle tree</td></tr>
+<tr><td>Prove one payment without showing all</td><td>Merkle proof: a few hashes up to the root</td><td>Merkle proof</td></tr>
+<tr><td>Seller edits a reply after the fact</td><td>Reply hash stored on-chain with a timestamp</td><td>Secure timestamping</td></tr>
+<tr><td>Replay: reuse a signed payment</td><td>Each authorization has a one-time nonce and expiry; the token contract rejects reuse</td><td>Double-spend prevention</td></tr>
+<tr><td>Forged payment</td><td>EIP-712 signature checked by facilitator and token contract</td><td>Digital signatures</td></tr>
+<tr><td>Runaway agent drains a wallet</td><td>Spending guard: per-call and daily caps before signing</td><td>Key safety</td></tr>
+<tr><td>Abuse of free endpoints</td><td>Rate limiter, input validation before the paywall, blocklist hook</td><td>Access control</td></tr>
+</tbody></table>
+<p class="label">Honest limit: the ledger on this page is kept by the seller. Browser re-checking proves it is internally consistent, but only the on-chain copy (ANCHOR_BLOCKS=on) stops the seller rewriting the whole chain.</p></section>
+
+<section class="card"><h2>Live ledger <span class="label" id="status">connecting…</span></h2>
+<div class="row"><button id="verify" class="primary">Verify chain in my browser</button><button id="tamper">Tamper with a record (demo)</button><button id="reset">Reset demo</button><button id="seal" hidden>Seal block now</button><span id="vres"></span></div>
+<div class="chain" id="chain"><span class="label">No blocks yet. Make paid calls from the Developer console or run the buyer.</span></div>
+</section>
+
+<section class="card"><h2>Block detail and Merkle tree <span class="label" id="bt"></span></h2>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Time</th><th>Route</th><th>Buyer</th><th>Paid</th><th></th></tr></thead><tbody id="ent"><tr><td colspan="6" class="label">Click a block above.</td></tr></tbody></table></div>
+<div class="tree" id="tree"></div></section>
+
+<section class="card"><h2>Refunds <span class="label">paid back on-chain by the seller owner</span></h2>
+<div class="scroll"><table><thead><tr><th>#</th><th>Entry</th><th>Payer</th><th>Amount</th><th>Status</th><th>Refund tx</th></tr></thead><tbody id="rf"><tr><td colspan="6" class="label">No refund requests.</td></tr></tbody></table></div>
+<p class="label">A payer signs a request with the wallet that paid; the seller owner runs <code>npm run refund -- pay &lt;id&gt;</code> to send the USDC back.</p></section>
+
+<section class="card"><h2>Run this live in class</h2>
+<ol class="lst">
+<li>Start the seller with <code>DEMO_MODE=on</code> and open this page on the projector.</li>
+<li>Each student runs <code>npm run buyer</code> with their own throwaway test wallet (or one person uses the Developer console). Blocks appear here live.</li>
+<li>Click a block, then "Prove" on one entry: the green and blue boxes are the Merkle proof path to the root.</li>
+<li>Press "Tamper with a record": the block turns red and every later block link fails. Reset restores it.</li>
+<li>No terminal for each student? Run <code>npm run classdemo -- fund 10</code> then <code>npm run classdemo -- run 2</code> (10 throwaway wallets pay on their own), or let students open the wallet app (dapp/) with MetaMask.</li>
+<li>Public-domain transfers use a simulated Railway demo ledger and do not create blockchain transactions. Local Ubuntu-to-Ubuntu testing uses private Hardhat 31338.</li>
+</ol></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var tampered=false,API=(window.PAYWAVE_API||"").replace(/\/$/,""),data=null,view=null,sel=-1,te=new TextEncoder();
+function $(i){return document.getElementById(i)}
+function hex(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return("0"+x.toString(16)).slice(-2)}).join("")}
+function unhex(h){var a=new Uint8Array(h.length/2);for(var i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a}
+function cat(){var n=0,i;for(i=0;i<arguments.length;i++)n+=arguments[i].length;var o=new Uint8Array(n),p=0;for(i=0;i<arguments.length;i++){o.set(arguments[i],p);p+=arguments[i].length}return o}
+function sha(u8){return crypto.subtle.digest("SHA-256",u8).then(hex)}
+function leaf(e){return sha(cat(new Uint8Array([0]),te.encode(JSON.stringify([e.id,e.time,e.route,e.priceMicro,e.buyer,e.commitment,e.tier]))))}
+function node(l,r){return sha(cat(new Uint8Array([1]),unhex(l),unhex(r)))}
+function levels(leaves){var L=[leaves.slice()];function up(){var cur=L[L.length-1];if(cur.length<=1)return Promise.resolve();var jobs=[];for(var i=0;i<cur.length;i+=2)jobs.push(i+1<cur.length?node(cur[i],cur[i+1]):Promise.resolve(cur[i]));return Promise.all(jobs).then(function(n){L.push(n);return up()})}return up().then(function(){return L})}
+function bhash(b,root){return sha(te.encode(b.height+"|"+b.prevHash+"|"+root+"|"+b.time+"|"+b.count))}
+function sh(s){return s&&s.length>14?s.slice(0,8)+"…"+s.slice(-4):s}
+function usd(m){return"$"+(m/1e6).toFixed(4)}
+function j(u,o){return fetch(API+u,o).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+
+// Recompute everything from the entries: returns {bad: first broken height or -1, roots:[...]}
+function audit(blocks){var prev=new Array(65).join("0"),bad=-1,res=[];
+ return blocks.reduce(function(p,b){return p.then(function(){
+  return Promise.all(b.entries.map(leaf)).then(levels).then(function(L){var root=L[L.length-1][0];
+   return bhash(b,root).then(function(h){var ok=b.prevHash===prev&&b.merkleRoot===root&&b.count===b.entries.length&&b.hash===h;
+    if(!ok&&bad<0)bad=b.height;res.push({ok:ok,root:root,levels:L});prev=b.hash}) })})},Promise.resolve()).then(function(){return{bad:bad,res:res}})}
+
+function drawChain(a){var c=$("chain");c.textContent="";
+ if(!view.blocks.length){c.innerHTML='<span class="label">No blocks yet. Make paid calls from the Developer console or run the buyer.</span>';return}
+ view.blocks.forEach(function(b,i){
+  if(i){var l=document.createElement("span");l.className="link";l.textContent="←";l.title="prev hash pointer";c.appendChild(l)}
+  var d=document.createElement("div");var broken=a&&a.bad>=0&&b.height>=a.bad;
+  d.className="blk"+(sel===b.height?" sel":"")+(broken?" bad":"");
+  d.innerHTML="<b>Block "+b.height+(broken?" ✗":a?" ✓":"")+"</b>"+new Date(b.time).toLocaleTimeString()+"<br>"+b.count+" payments<br>root <span class='mono'>"+sh(b.merkleRoot)+"</span><br>prev <span class='mono'>"+sh(b.prevHash)+"</span><br>hash <span class='mono'>"+sh(b.hash)+"</span>";
+  d.onclick=function(){sel=b.height;drawChain(a);drawBlock(b,a)};c.appendChild(d)})}
+
+function drawBlock(b,a){$("bt").textContent="(block "+b.height+")";var t=$("ent");t.textContent="";$("tree").textContent="";$("pres").textContent="";
+ b.entries.forEach(function(e,i){var tr=document.createElement("tr");
+  [e.id,new Date(e.time).toLocaleTimeString(),e.route,sh(e.buyer),usd(e.priceMicro)].forEach(function(v){var td=document.createElement("td");td.textContent=v;tr.appendChild(td)});
+  var td=document.createElement("td"),bt=document.createElement("button");bt.textContent="Prove";bt.onclick=function(){prove(b,i)};td.appendChild(bt);tr.appendChild(td);t.appendChild(tr)});
+ Promise.all(b.entries.map(leaf)).then(levels).then(function(L){drawTree(L,-1)})}
+
+function drawTree(L,idx,steps){var t=$("tree");t.textContent="";
+ var pathIdx=[],sibIdx=[],i=idx;
+ if(idx>=0){for(var lv=0;lv<L.length-1;lv++){pathIdx.push(i);var s=i%2===0?i+1:i-1;sibIdx.push(s<L[lv].length?s:-1);i=Math.floor(i/2)}pathIdx.push(0)}
+ for(var lv2=L.length-1;lv2>=0;lv2--){var r=document.createElement("div");r.className="lvl";
+  L[lv2].forEach(function(h,k){var n=document.createElement("span");n.className="nd mono"+(lv2===L.length-1?" root":"");
+   if(idx>=0&&pathIdx[lv2]===k)n.className+=" path";else if(idx>=0&&sibIdx[lv2]===k)n.className+=" sib";
+   n.textContent=sh(h);n.title=h;r.appendChild(n)});t.appendChild(r)}}
+
+function prove(b,i){Promise.all(b.entries.map(leaf)).then(levels).then(function(L){drawTree(L,i);
+  // fetch the server's proof and verify it ourselves
+  j("/ledger/proof/"+b.entries[i].id).then(function(p){return leaf(p.entry).then(function(h){
+    var cur=Promise.resolve(h);p.proof.forEach(function(s){cur=cur.then(function(c){return s.side==="left"?node(s.hash,c):node(c,s.hash)})});
+    return cur.then(function(r){var ok=r===p.root&&p.root===b.merkleRoot;
+     $("pres").innerHTML=(ok?'<span class="ok">Proof valid</span>':'<span class="no">Proof INVALID</span>')+": entry "+p.entry.id+" hashed up through "+p.proof.length+" sibling hash(es) gives root <span class='mono'>"+sh(r)+"</span> = block root. Gold = path, blue = siblings supplied by the proof."})})})
+   .catch(function(){$("pres").textContent="Could not fetch proof from the seller."})})}
+
+function run(){return audit(view.blocks).then(function(a){
+  $("vres").innerHTML=a.bad<0?'<span class="ok">✓ All '+view.blocks.length+' block(s) valid: every hash, Merkle root and link recomputed here.</span>':'<span class="no">✗ Chain broken at block '+a.bad+': that block and every later one fail.</span>';
+  drawChain(a);return a})}
+
+function load(){return j("/ledger").then(function(d){data=d;view=JSON.parse(JSON.stringify(d));$("status").textContent="live";
+  $("pend").textContent=d.pending.length+" payment(s) waiting for the next block (seals every "+d.sealEvery+" payments or "+d.sealSeconds+" s)";
+  drawChain(null);if(sel>=0&&view.blocks[sel])drawBlock(view.blocks[sel],null)})
+  .catch(function(){$("status").textContent="seller not reachable";$("chain").innerHTML='<span class="label">Could not load /ledger. Is the seller running?</span>'})}
+
+$("verify").onclick=function(){if(!view)return;if(!window.crypto||!crypto.subtle){$("vres").textContent="WebCrypto needs https or localhost.";return}run()};
+$("tamper").onclick=function(){if(!view||!view.blocks.length){$("vres").textContent="Need at least one block first.";return}
+  var b=view.blocks[0],e=b.entries[0];e.priceMicro=1;tampered=true;sel=0;$("vres").textContent="Edited block 0, entry "+e.id+" (price set to $0.000001) in YOUR browser copy only. Verifying…";run().then(function(){drawBlock(b,null)})};
+$("reset").onclick=function(){tampered=false;if(data){view=JSON.parse(JSON.stringify(data));$("vres").textContent="";drawChain(null);if(sel>=0&&view.blocks[sel])drawBlock(view.blocks[sel],null)}};
+$("seal").onclick=function(){j("/ledger/seal",{method:"POST"}).then(load).catch(function(){$("vres").textContent="Sealing needs DEMO_MODE=on on the seller."})};
+$("seal").hidden=false;
+try{var es=new EventSource(API+"/events");es.addEventListener("block",function(){if(!tampered)load()});es.addEventListener("payment",function(){setTimeout(function(){if(!tampered)load()},300)})}catch(e){}
+function loadRefunds(){j("/refunds").then(function(d){var b=$("rf");b.textContent="";if(!d.refunds.length){b.innerHTML='<tr><td colspan="6" class="label">No refund requests.</td></tr>';return}
+ d.refunds.forEach(function(r){var tr=document.createElement("tr");[r.id,r.entryId,sh(r.payer),usd(r.amountMicro),r.status,r.tx?sh(r.tx):""].forEach(function(v){var td=document.createElement("td");td.textContent=v;tr.appendChild(td)});b.appendChild(tr)})}).catch(function(){})}
+loadRefunds();setInterval(loadRefunds,15000);
+load();setInterval(function(){if(!tampered)load()},15000);
+})();
+</script><script src="icons.js"></script>
+</body></html>

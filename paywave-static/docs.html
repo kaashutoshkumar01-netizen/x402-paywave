@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave API docs</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Paywave API docs</h1><p>Routes, live prices and ready-to-copy commands</p></div></div>
+<main class="page">
+  <section class="card"><h2>Free routes</h2>
+    <table><thead><tr><th>Route</th><th>What it does</th></tr></thead><tbody id="free"></tbody></table></section>
+  <section class="card"><h2>Paid routes (x402)</h2>
+    <p class="label">Prices are live and change with demand.</p>
+    <table><thead><tr><th>Route</th><th>Price now</th><th>Try</th></tr></thead><tbody id="paid"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody></table></section>
+  <section class="card"><h2>Pay from the command line</h2>
+    <p class="label">After <code>npm run setup</code> and funding the buyer:</p>
+    <pre id="cmd">npm run buyer</pre>
+    <div class="row"><button id="copyCmd">Copy</button><span id="copied" class="badge b-ok" hidden>Copied</span></div>
+    <p class="label" style="margin-top:.5rem">Without paying (shows the 402):</p><pre id="curl"></pre>
+  </section>
+  <section class="card"><h2>Receipt headers</h2>
+    <table><tr><th>X-Receipt-Commitment</th><td>SHA-256(nonce + body), also stored on-chain</td></tr>
+    <tr><td><b>X-Receipt-Nonce</b></td><td>Secret salt; only the buyer gets it</td></tr>
+    <tr><td><b>PAYMENT-REQUIRED / PAYMENT-SIGNATURE</b></td><td>x402 price request and signed payment</td></tr></table>
+  </section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){var API=(window.PAYWAVE_API||"").replace(/\/$/,""),base=API||location.origin;
+var EX={"/v1/data/validate":"?type=email&value=ada@example.com","/v1/finance/convert":"?amount=100&from=USD&to=INR","/v1/ai/analyze":"?text=Paywave+is+great","/v1/maps/distance":"?lat1=12.97&lng1=77.59&lat2=28.61&lng2=77.2","/v1/data/stats":"?values=4,8,15,16,23,42","/v1/dev/inspect":"?kind=json&input=%7B%22a%22:1%7D","/v1/maps/geocode":"?q=Bengaluru","/v1/data/process":"?csv=name,score%0AAda,90%0ABo,70","/v1/automation/run":"?input=%20Hello%20World%20&steps=trim,slug","/v1/weather/current":"?city=Bengaluru","/v1/media/analyze":"?url=https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png","/v1/documents/analyze":"?text=Paywave+lets+any+API+owner+charge+per+request.","/v1/translate":"?text=Thank+you&to=es&from=en"};
+var FREE=[["/price","Current tier and live prices"],["/marketplace","All APIs: built-in and provider APIs, by category"],["/verify-tx/0x…?to=&minMicro=","Check a payment on-chain: token, recipient, amount, status"],["/auth/*, /provider/*, /admin/*","Accounts, API registration, ownership proof, approval"],["/stats","Totals for the dashboard"],["/leaderboard","Top buyers and calls per minute"],["/receipts?offset=0&limit=10","Paged on-chain receipts"],["/events","Live payment stream (SSE)"],["POST /verify","Check commitment, nonce and body"],["/health","Is the server up?"]];
+var f=document.getElementById("free");FREE.forEach(function(r){var tr=document.createElement("tr");[r[0],r[1]].forEach(function(t,i){var td=document.createElement("td");if(i===0){var c=document.createElement("code");c.textContent=t;td.appendChild(c)}else td.textContent=t;tr.appendChild(td)});f.appendChild(tr)});
+document.getElementById("curl").textContent="curl -i \""+base+"/v1/data/validate?type=email&value=ada@example.com\"";
+fetch(API+"/price").then(function(r){return r.json()}).then(function(d){var p=document.getElementById("paid");p.textContent="";
+ d.prices.forEach(function(x){var tr=document.createElement("tr"),a=document.createElement("td"),b=document.createElement("td"),c=document.createElement("td"),code=document.createElement("code");
+  code.textContent=x.path;a.appendChild(code);b.textContent="$"+(x.micro/1e6).toFixed(4);var btn=document.createElement("button");btn.textContent="Copy curl";
+  btn.onclick=function(){var q=EX[x.path]||"";navigator.clipboard&&navigator.clipboard.writeText("curl -i \""+base+x.path+q+"\"")};c.appendChild(btn);tr.append(a,b,c);p.appendChild(tr)})})
+ .catch(function(){document.getElementById("paid").innerHTML='<tr><td colspan="3" class="empty">Could not load prices. Is the seller running?</td></tr>'});
+document.getElementById("copyCmd").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(document.getElementById("cmd").textContent);var c=document.getElementById("copied");c.hidden=false;setTimeout(function(){c.hidden=true},1500)};})();
+</script><script src="icons.js"></script>
+</body></html>

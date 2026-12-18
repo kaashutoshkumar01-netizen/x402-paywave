@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How Paywave works</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>How Paywave works</h1><p>The x402 pay-per-request flow, step by step</p></div></div>
+<main class="page">
+  <section class="card">
+    <div class="row"><button id="play" class="primary">Play the flow</button><button id="reset">Reset</button><span class="label">Step 1 makes a real call to this server; the rest explain what a paying client does.</span></div>
+    <ol class="steps" id="steps">
+      <li><b>Client asks for data</b><small>GET /v1/data/validate with no payment.</small><pre id="o1" hidden></pre></li>
+      <li><b>Server answers 402 Payment Required</b><small>The PAYMENT-REQUIRED header lists price, network (Base Sepolia, eip155:84532) and the seller address.</small><pre id="o2" hidden></pre></li>
+      <li><b>Client signs an authorization</b><small>An EIP-3009 transferWithAuthorization, signed as EIP-712 typed data. Nothing is sent on-chain yet and the buyer pays no gas.</small></li>
+      <li><b>Client repeats the request with PAYMENT-SIGNATURE</b><small>The signed authorization travels in the header.</small></li>
+      <li><b>Facilitator verifies and settles</b><small>x402.org/facilitator checks the signature and submits the USDC transfer on Base Sepolia.</small></li>
+      <li><b>Server returns 200 and a receipt</b><small>The facilitator's settlement result (success, transaction hash, network, payer) comes back to the seller. The response carries X-Receipt-Commitment = SHA-256(nonce + body); the commitment is also written to ReceiptLog on-chain.</small></li>
+    </ol>
+  </section>
+  <section class="card"><h2>Why this is different</h2>
+    <p class="label" style="margin-bottom:.5rem">From x402.org: the old way needs an account, a payment method with KYC, credits or a subscription, and an API key to rotate. With x402 the agent gets a 402, pays with stablecoins, and gets access.</p>
+    <table><tr><th>Normal API</th><th>x402 API</th></tr>
+    <tr><td>Account and API key</td><td>Just a wallet</td></tr>
+    <tr><td>Monthly plan</td><td>Pay per request, from $0.001</td></tr>
+    <tr><td>Card fees make tiny payments impossible</td><td>Stablecoin transfer, no gas for the buyer</td></tr></table>
+  </section>
+<section class="card"><h2>Architecture</h2><img src="architecture.png" alt="Paywave architecture: buyer side, seller server, facilitator and Base Sepolia" style="max-width:100%;height:auto;border-radius:8px" /></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){var API=(window.PAYWAVE_API||"").replace(/\/$/,""),lis=[].slice.call(document.querySelectorAll("#steps li")),timer;
+function reset(){clearTimeout(timer);lis.forEach(function(l){l.classList.remove("on")});["o1","o2"].forEach(function(i){document.getElementById(i).hidden=true})}
+function on(i){lis[i].classList.add("on");lis[i].scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}
+function step(i){if(i>=lis.length)return;on(i);
+ if(i===0){var o=document.getElementById("o1");o.hidden=false;o.textContent="GET /v1/data/validate ...";}
+ if(i===1){fetch(API+"/v1/data/validate?type=email&value=a@b.co").then(function(r){var h=r.headers.get("payment-required"),d=null;try{d=JSON.parse(atob(h))}catch(e){}
+  var o=document.getElementById("o2");o.hidden=false;o.textContent="HTTP "+r.status+"\n"+(d?JSON.stringify(d,null,2):(h||"(no header; is the seller running?)"));
+  document.getElementById("o1").textContent="GET /v1/data/validate -> "+r.status}).catch(function(){var o=document.getElementById("o2");o.hidden=false;o.textContent="Could not reach the seller."});}
+ timer=setTimeout(function(){step(i+1)},i===1?2200:1500)}
+document.getElementById("play").onclick=function(){reset();step(0)};document.getElementById("reset").onclick=reset;})();
+</script><script src="icons.js"></script>
+</body></html>

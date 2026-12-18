@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Paywave Dashboard</title><script src="embed.js"></script>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <div class="pagehead"><div class="titles"><h1>Dashboard</h1></div>
+    <span class="live" id="live"><span class="dot"></span><span id="liveText">connecting…</span></span></div>
+
+  <main class="dash">
+    <section class="kpis" aria-label="Key numbers">
+      <div class="card kpi"><span class="ico"><i data-ic="check"></i></span><div><div class="label">Paid calls</div><div class="value" id="calls">-</div></div></div>
+      <div class="card kpi"><span class="ico"><i data-ic="dollar"></i></span><div><div class="label">Earned (logged)</div><div class="value" id="earned">-</div></div></div>
+      <div class="card kpi b"><span class="ico"><i data-ic="cube"></i></span><div><div class="label">Published APIs</div><div class="value sm" id="apisCount">-</div></div></div>
+      <div class="card kpi b"><span class="ico"><i data-ic="chart"></i></span><div><div class="label">Demand tier</div><div class="value sm" id="tier">-</div></div></div>
+    </section>
+
+    <section class="card span2">
+      <h2>Recent payments <small>live</small></h2>
+      <div class="scroll"><table><thead><tr><th>Time</th><th>Route</th><th>Price</th><th>Tier</th><th>Buyer</th></tr></thead><tbody id="recent"><tr><td colspan="5" class="empty">No payments yet. Run the buyer.</td></tr></tbody></table></div>
+    </section>
+
+    <section class="card paynow" id="paynow-mount" aria-label="Pay now"></section>
+
+    <section class="card span2">
+      <h2>Demand: paid calls per minute <small>last 15 min, highlighted bar = this minute</small></h2>
+      <div class="bars" id="bars" role="img" aria-label="Paid calls per minute"></div>
+    </section>
+
+    <section class="card">
+      <h2>Live prices</h2>
+      <div class="scroll tall"><table><thead><tr><th>Route</th><th>Price now</th></tr></thead><tbody id="prices"><tr><td colspan="2" class="empty">Loading…</td></tr></tbody></table></div>
+      <p class="label note">10 paid calls in 60 s = 1.5x, 30 calls = 2x.</p>
+    </section>
+
+    <div class="span3 tools" id="tools">
+      <h2 class="sec">Tools and details</h2>
+
+      <details class="card fold" id="try">
+        <summary>Try the API <small>no wallet needed</small></summary>
+        <p class="label">Calling a paid route without paying shows the HTTP 402 and the decoded payment instructions.</p>
+        <div class="row">
+          <select id="tryRoute" aria-label="Route"></select>
+          <button id="tryBtn" class="primary">Call without paying</button>
+          <button id="tryFree">Free: /price</button>
+        </div>
+        <span id="tryStatus" class="badge" hidden></span>
+        <pre id="tryOut" aria-live="polite">Pick a route and press the button.</pre>
+      </details>
+
+      <details class="card fold" id="wallet">
+        <summary>Your wallet <small>read-only</small></summary>
+        <p class="label">Browser wallet (MetaMask, Rabby…). Read-only: this page never sends a payment.</p>
+        <div class="row"><button id="connect" class="primary">Connect wallet</button><button id="switch" hidden>Switch to Base Sepolia</button></div>
+        <table id="walletInfo" hidden>
+          <tr><th>Address</th><td class="mono" id="wAddr"></td></tr>
+          <tr><th>Network</th><td id="wNet"></td></tr>
+          <tr><th>ETH (gas)</th><td id="wEth"></td></tr>
+          <tr><th>USDC</th><td id="wUsdc"></td></tr>
+        </table>
+      </details>
+
+      <details class="card fold" id="verify">
+        <summary>Verify a receipt</summary>
+        <p class="label">Paste the values from <span class="mono">my-receipts.json</span>. Checked in your browser with SHA-256(nonce || body).</p>
+        <input id="vCommit" placeholder="commitment 0x…" aria-label="Commitment" />
+        <input id="vNonce" placeholder="nonce (64 hex characters)" aria-label="Nonce" />
+        <textarea id="vBody" placeholder="response body exactly as received" aria-label="Body"></textarea>
+        <div class="row"><button id="vBtn" class="primary">Verify</button><span id="vOut" class="badge" hidden></span></div>
+      </details>
+
+      <details class="card fold" id="receipts">
+        <summary>On-chain receipts <small id="rInfo"></small></summary>
+        <div class="scroll"><table><thead><tr><th>#</th><th>Time</th><th>Route</th><th>Paid</th><th>Commitment</th></tr></thead><tbody id="rBody"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table></div>
+        <div class="row"><button id="rMore" hidden>Load older</button></div>
+      </details>
+
+      <details class="card fold" id="stats">
+        <summary>More numbers <small>network, buyers, routes, seller wallet</small></summary>
+        <div class="minis">
+          <div><div class="label">Network</div><div class="mini" id="netName">-</div></div>
+          <div><div class="label">Seller USDC</div><div class="mini" id="balance">-</div></div>
+          <div><div class="label">On-chain receipts</div><div class="mini" id="receiptsCount">-</div></div>
+        </div>
+        <div class="two">
+          <div><h3>Top buyers</h3><table><thead><tr><th>Buyer</th><th>Calls</th><th>Spent</th></tr></thead><tbody id="top"><tr><td colspan="3" class="empty">No buyers yet</td></tr></tbody></table></div>
+          <div><h3>By route</h3><table><thead><tr><th>Route</th><th>Calls</th><th>Earned</th></tr></thead><tbody id="routes"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody></table></div>
+        </div>
+        <div class="label" style="margin-top:.8rem">Seller wallet</div>
+        <div class="mono" id="seller">-</div>
+        <p class="label note"><a id="explorer" href="#">Network note</a></p>
+      </details>
+    </div>
+  </main>
+
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <footer></footer>
+  <script src="config.js"></script>
+  <script src="icons.js"></script>
+  <script src="dashboard.js"></script>
+  <script src="/pay-now-widget.js"></script>
+  <script>
+  (function(){function openHash(){var id=location.hash.slice(1),el=id&&document.getElementById(id);if(el&&el.tagName==="DETAILS"){el.open=true;el.scrollIntoView();}}
+  window.addEventListener("hashchange",openHash);openHash();})();
+  </script>
+</body>
+</html>

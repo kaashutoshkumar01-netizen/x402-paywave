@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Tasks</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
+<style>textarea,input{width:100%;box-sizing:border-box;background:transparent;color:inherit;border:1px solid #2a4a4a;border-radius:8px;padding:.6rem;font:inherit}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.6rem 0}.step{border-left:3px solid #2a8a8a;padding:.3rem .8rem;margin:.4rem 0}.ex button{margin:.2rem .3rem .2rem 0}pre{white-space:pre-wrap;word-break:break-word}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Tasks</h1><p>Describe what you need. Paywave plans which services to use and what it costs, before you pay anything.</p></div></div>
+<main class="page">
+<section class="card"><h2>1. Describe the outcome</h2>
+<label for="intent">What do you need?</label><textarea id="intent" rows="3" maxlength="1000" placeholder="e.g. how far is Mumbai from London"></textarea>
+<div class="ex" id="ex" aria-label="Examples"></div>
+<details><summary>Spending policy (optional)</summary><div class="row">
+<div><label for="budget">Max budget (USD)</label><input id="budget" inputmode="decimal" placeholder="0.05"></div>
+<div><label for="percall">Max per step (USD)</label><input id="percall" inputmode="decimal" placeholder="0.02"></div>
+<div><label for="steps">Max steps</label><input id="steps" inputmode="numeric" placeholder="6"></div>
+<div><label for="approval">Ask approval above (USD)</label><input id="approval" inputmode="decimal" placeholder="0.01"></div></div></details>
+<p><button id="plan">Plan it (free)</button> <span id="mode" class="sm"></span></p></section>
+<section class="card" id="result" hidden aria-live="polite"><h2>2. The plan</h2><div id="planSteps"></div><h3>3. Run it</h3><p>Running is paid with x402 and needs a wallet, so it is done with the buyer client (a throwaway test wallet on testnet):</p><pre id="cmd"></pre><button id="copy">Copy command</button></section>
+<section class="card"><h2>Verify a delivery receipt</h2><p>Paste the <code>receipt</code> JSON you got back from a task. The server checks its signature; any change to the receipt makes it invalid.</p><textarea id="rcpt" rows="5" placeholder='{"body":{...},"signature":"..."}'></textarea><p><button id="verify">Verify</button> <strong id="vres"></strong></p></section>
+<section class="card"><h2>What this does and does not do</h2><p>Paywave only coordinates digital services. It does not guarantee the correctness of medical, financial or other professional decisions. The receipt records hashes, never your data.</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),base=API||location.origin,lastCmd="";
+var EX=["distance between Mumbai and London","weather in Paris","convert 100 USD to EUR","statistics of 4,8,15,16,23,42","validate email ada@example.com"];
+function $(i){return document.getElementById(i)}
+function el(t,p,k){var e=document.createElement(t);for(var a in p||{})e[a]=p[a];(k||[]).forEach(function(c){e.append(c)});return e}
+EX.forEach(function(t){var b=el("button",{textContent:t,type:"button"});b.onclick=function(){$("intent").value=t};$("ex").append(b)});
+function usd(m){return "$"+(m/1e6).toFixed(m%1000?6:3)}
+function policyQS(){var p=new URLSearchParams(),m={budget:"maxBudgetUsd",percall:"maxPerCallUsd",steps:"maxSteps",approval:"approvalAboveUsd"};for(var k in m){var v=$(k).value.trim();if(v)p.set(m[k],v)}return p}
+$("plan").onclick=function(){
+  var intent=$("intent").value.trim();if(intent.length<5){$("mode").textContent="Write at least 5 characters.";return}
+  var qs=policyQS();qs.set("intent",intent);$("mode").textContent="Planning...";
+  fetch(base+"/tasks/plan?"+qs).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
+    if(!x.ok){$("mode").textContent=x.j.error||"Could not plan.";return}
+    var j=x.j;$("mode").textContent=j.freeLanguage?"Free-language planner":"Rule-based planner";$("result").hidden=false;$("planSteps").textContent="";
+    if(!j.steps.length){$("planSteps").append(el("p",{textContent:"No plan found for this request. "+(j.suggestions&&j.suggestions.length?"Closest services: "+j.suggestions.map(function(s){return s.service}).join(", "):"Try one of the examples above.")}));$("cost").textContent="";$("cmd").textContent="";return}
+    j.steps.forEach(function(s,i){$("planSteps").append(el("div",{className:"step"},[el("strong",{textContent:(i+1)+". "+s.name+" ("+usd(s.priceMicro)+")"}),el("div",{className:"sm",textContent:s.why})]))});
+    if(!j.tier){$("cost").textContent="This needs more steps than any tier allows. Split it into smaller requests.";$("cmd").textContent="";return}
+    $("cost").textContent="Services used are worth "+usd(j.meteredMicro)+". You pay the flat "+usd(j.tier.feeMicro)+" fee on "+j.tier.route+" (up to "+j.tier.maxSteps+" steps). If nothing can be delivered you are not charged.";
+    var u=new URLSearchParams(qs);lastCmd="URL='"+(API||location.origin)+j.tier.route+"?"+u+"' BUYER_PRIVATE_KEY=0x<test-wallet-key> node examples/javascript/pay.mjs";$("cmd").textContent=lastCmd;
+  }).catch(function(){$("mode").textContent="Could not reach the seller. Is it running?"});
+};
+$("copy").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(lastCmd)};
+$("verify").onclick=function(){
+  var r;try{r=JSON.parse($("rcpt").value)}catch(e){$("vres").textContent="That is not valid JSON.";return}
+  fetch(base+"/tasks/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(r)}).then(function(x){return x.json()}).then(function(j){$("vres").textContent=j.error?j.error:j.valid?"Valid: signed by this server (key "+j.keyId+")":"INVALID: not signed by this server, or it was changed"}).catch(function(){$("vres").textContent="Could not reach the seller."});
+};
+})();
+</script><script src="icons.js"></script>
+</body></html>

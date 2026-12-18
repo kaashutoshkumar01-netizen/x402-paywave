@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Receipt explorer</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" /></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Receipt explorer</h1><p>Every paid call recorded on Base Sepolia, with proof checking</p></div></div>
+<main class="page">
+  <section class="card">
+    <div class="row"><input id="q" placeholder="Filter by route or buyer…" aria-label="Filter" style="max-width:18rem" /><button id="csv">Download CSV</button><button id="more">Load older</button><span class="label" id="info"></span></div>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Time</th><th>Route</th><th>Buyer</th><th>Paid</th><th>Commitment</th></tr></thead><tbody id="body"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table></div>
+  </section>
+  <section class="card"><h2>Check a receipt against this list</h2>
+    <p class="label">Paste the commitment you got from the API (X-Receipt-Commitment). It should appear in the list above.</p>
+    <input id="c" placeholder="0x…" aria-label="Commitment" /><div class="row"><button id="chk" class="primary">Find on-chain</button><span id="res" class="badge" hidden></span></div></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){var API=(window.PAYWAVE_API||"").replace(/\/$/,""),all=[],next=null,PAGE=25;
+function $(i){return document.getElementById(i)}
+function usd(m){return "$"+(m/1e6).toFixed(4)}function sh(a){return a&&a.length>12?a.slice(0,6)+"…"+a.slice(-4):a}
+function j(u){return fetch(API+u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function render(){var q=$("q").value.trim().toLowerCase(),b=$("body");b.textContent="";
+ var rows=all.filter(function(r){return !q||r.route.toLowerCase().indexOf(q)>=0||r.buyer.toLowerCase().indexOf(q)>=0});
+ if(!rows.length){b.innerHTML='<tr><td colspan="6" class="empty">Nothing to show</td></tr>';return}
+ rows.forEach(function(r){var tr=document.createElement("tr");[[r.index],[new Date(r.time).toLocaleString()],[r.route],[sh(r.buyer),"mono"],[usd(r.amountMicro)],[sh(r.commitment),"mono"]].forEach(function(c){var td=document.createElement("td");td.textContent=c[0];if(c[1])td.className=c[1];tr.appendChild(td)});b.appendChild(tr)})}
+function load(){return j("/receipts?offset=0&limit=1").then(function(h){
+ if(!h.enabled){$("info").textContent="ReceiptLog not configured";$("body").innerHTML='<tr><td colspan="6" class="empty">Deploy ReceiptLog and set RECEIPT_LOG_ADDRESS.</td></tr>';$("more").hidden=true;return}
+ if(next===null)next=h.total;var s=Math.max(0,next-PAGE);
+ return j("/receipts?offset="+s+"&limit="+(next-s)).then(function(d){all=all.concat(d.receipts.slice().reverse());next=s;$("info").textContent=all.length+" of "+d.total+" loaded";$("more").hidden=s===0;render()})})
+ .catch(function(){$("body").innerHTML='<tr><td colspan="6" class="empty">Could not load receipts. Is the seller running?</td></tr>'})}
+$("more").onclick=load;$("q").oninput=render;
+$("csv").onclick=function(){var l=["index,time,route,buyer,amount_usd,commitment"].concat(all.map(function(r){return [r.index,r.time,r.route,r.buyer,(r.amountMicro/1e6).toFixed(6),r.commitment].join(",")}));
+ var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([l.join("\n")],{type:"text/csv"}));a.download="paywave-receipts.csv";a.click()};
+$("chk").onclick=function(){var v=$("c").value.trim().toLowerCase(),r=$("res");r.hidden=false;
+ var hit=all.filter(function(x){return x.commitment.toLowerCase()===v})[0];
+ if(hit){r.textContent="Found: receipt #"+hit.index+" at "+new Date(hit.time).toLocaleString();r.className="badge b-ok"}
+ else{r.textContent=next===0?"Not on-chain":"Not in loaded rows; load older";r.className="badge b-bad"}};
+load();})();
+</script><script src="icons.js"></script>
+</body></html>

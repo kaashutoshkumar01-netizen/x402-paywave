@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Disputes</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
+<style>form.f{display:grid;gap:.5rem;max-width:520px}label{display:grid;gap:.2rem;font-size:.9rem}input,textarea{padding:.5rem;border-radius:8px;border:1px solid #2a4a4a;background:transparent;color:inherit;font:inherit}.sm{font-size:.85rem;word-break:break-word}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Disputes</h1><p>Paid for something that did not work? Ask for a refund. Only the paying wallet can open a dispute.</p></div></div>
+<main class="page">
+<section class="card"><h2>Open a dispute</h2>
+  <p class="label">Find the entry number on the Blockchain page (ledger entries). Within 30 days. You sign a message with the wallet that paid; no gas, no transaction.</p>
+  <form class="f" id="f"><label>Ledger entry number<input id="eid" type="number" min="0" required></label>
+  <label>What went wrong (10 to 500 characters)<textarea id="why" rows="3" minlength="10" maxlength="500" required></textarea></label>
+  <button type="submit">Sign with MetaMask and submit</button></form></section>
+<section class="card"><h2>Recent disputes</h2><div id="list"><p class="empty">Loading...</p></div></section>
+<section class="card" id="provBox" hidden><h2>Disputes on your APIs</h2><div id="prov"></div></section>
+<section class="card" id="adminBox" hidden><h2>Admin: decide</h2><div id="adm"></div></section>
+<section class="card"><h2>How it works</h2><ol><li>The payer opens a dispute with a signed request (proves they paid).</li><li>The provider can answer once.</li><li>An admin approves or rejects. Approval creates a refund request that the owner pays with <code>npm run refund -- pay &lt;id&gt;</code>.</li></ol></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,"");
+function el(t,p,k){var e=document.createElement(t);for(var x in p||{})e[x]=p[x];(k||[]).forEach(function(c){e.append(c)});return e}
+function $(i){return document.getElementById(i)}
+function call(m,u,b){return fetch(API+u,{method:m,credentials:"include",headers:{"content-type":"application/json"},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j})})}
+function toHex(s){return "0x"+Array.from(new TextEncoder().encode(s)).map(function(b){return b.toString(16).padStart(2,"0")}).join("")}
+function row(d,actions){var r=el("article",{className:"card"},[el("span",{className:"badge "+(d.status==="refund_approved"?"b-ok":"b-402"),textContent:d.status.replace("_"," ")}),
+  el("p",{className:"sm",textContent:"#"+d.id+" · entry "+d.entryId+" · "+d.route+" · $"+d.amountUsd.toFixed(4)+" · payer "+d.payer}),el("p",{className:"sm",textContent:"Reason: "+d.reason})]);
+  if(d.providerResponse)r.append(el("p",{className:"sm",textContent:"Provider: "+d.providerResponse}));if(d.decisionNote)r.append(el("p",{className:"sm",textContent:"Decision: "+d.decisionNote}));
+  if(actions)r.append(actions(d));return r}
+function fill(id,list,actions){var c=$(id);c.textContent="";if(!list.length)c.append(el("p",{className:"empty",textContent:"None."}));list.forEach(function(d){c.append(row(d,actions))})}
+function load(){call("GET","/disputes").then(function(d){fill("list",d.disputes)}).catch(function(){$("list").textContent="Server not reachable."});
+ call("GET","/auth/me").then(function(m){if(!m.loggedIn)return;
+  if(m.role==="provider"||m.role==="admin"){$("provBox").hidden=false;call("GET","/provider/disputes").then(function(d){fill("prov",d.disputes,function(x){if(x.status!=="open")return el("span");var t=el("input",{placeholder:"Your response"}),b=el("button",{textContent:"Respond"});b.onclick=function(){call("POST","/provider/disputes/"+x.id+"/respond",{text:t.value}).then(load).catch(function(e){alert(e.message)})};return el("div",{className:"row"},[t,b])})}).catch(function(){})}
+  if(m.role==="admin"){$("adminBox").hidden=false;call("GET","/disputes").then(function(d){fill("adm",d.disputes.filter(function(x){return x.status==="open"||x.status==="provider_responded"}),function(x){var n=el("input",{placeholder:"Note"}),a=el("button",{textContent:"Approve refund"}),r=el("button",{textContent:"Reject"});
+    a.onclick=function(){call("POST","/admin/disputes/"+x.id+"/decide",{approve:true,note:n.value}).then(load).catch(function(e){alert(e.message)})};r.onclick=function(){call("POST","/admin/disputes/"+x.id+"/decide",{approve:false,note:n.value}).then(load).catch(function(e){alert(e.message)})};return el("div",{className:"row"},[n,a,r])})})}}).catch(function(){})}
+$("f").onsubmit=function(e){e.preventDefault();var id=Number($("eid").value);$("msg").textContent="Looking up the entry...";
+  if(!window.ethereum){$("msg").textContent="MetaMask not found.";return}
+  fetch(API+"/ledger/proof/"+id).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j})}).then(function(p){
+    return window.ethereum.request({method:"eth_requestAccounts"}).then(function(acc){
+      if(acc[0].toLowerCase()!==p.entry.buyer.toLowerCase())throw new Error("Switch MetaMask to the wallet that paid: "+p.entry.buyer);
+      return window.ethereum.request({method:"personal_sign",params:[toHex("paywave-dispute:"+p.entry.id+":"+p.entry.commitment),acc[0]]})})
+  }).then(function(sig){return call("POST","/disputes",{entryId:id,reason:$("why").value,signature:sig})}).then(function(){$("msg").textContent="Dispute opened.";$("f").reset();load()}).catch(function(x){$("msg").textContent=x.message||"Cancelled"})};
+load();
+})();
+</script><script src="icons.js"></script>
+</body></html>

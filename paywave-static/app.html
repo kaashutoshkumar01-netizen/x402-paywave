@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Developer Console</title><script src="embed.js"></script><link rel="stylesheet" href="dashboard.css" />
+<link rel="manifest" href="manifest.webmanifest" /><meta name="theme-color" content="#062b2b" /><link rel="icon" href="icon-192.png" /><link rel="apple-touch-icon" href="icon-192.png" />
+<style>form.f{display:grid;gap:.5rem;max-width:560px}label{display:grid;gap:.2rem;font-size:.9rem}input,select{padding:.5rem;border-radius:8px;border:1px solid #2a4a4a;background:transparent;color:inherit;font:inherit}pre{white-space:pre-wrap;word-break:break-word}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Developer Console</h1><p>API explorer: see the price, the 402 response and how to pay</p></div></div>
+<main class="page">
+<section class="card"><h2>API Explorer</h2>
+  <form class="f" id="f"><label>API<select id="sel"></select></label><div id="fields"></div><div class="row"><button type="submit">Ask without paying</button></div></form>
+  <p class="label">Price now: <b id="price">-</b></p></section>
+<section class="card"><h2>Response</h2><pre id="out">Pick an API and press the button. You will see the HTTP 402 Payment Required answer with the payment instructions.</pre></section>
+<section class="card"><h2>Pay for it</h2>
+  <p class="label">Command line (after <code>npm run setup</code> and funding a TEST wallet):</p><pre id="cmd"></pre>
+  <p class="label">curl (shows the 402):</p><pre id="curl"></pre>
+  <p class="label">JavaScript:</p><pre id="js"></pre>
+  <p class="label">Python and more: see <code>examples/</code> in the project.</p></section>
+<section class="card"><h2>Integration guide</h2><ol><li>Call the API. Without payment you get <code>402</code> and a <code>PAYMENT-REQUIRED</code> header.</li><li>Your wallet signs a USDC authorization for that exact price (gasless for the buyer).</li><li>Retry with <code>PAYMENT-SIGNATURE</code>. The facilitator verifies and settles on-chain.</li><li>You get the data, an <code>X-Receipt-Commitment</code> header, and a ledger entry you can prove on the Blockchain page.</li></ol>
+<p class="label">x402 client libraries do steps 2 and 3 for you: <code>@x402/fetch</code> (JavaScript), the Python and Go SDKs from x402.org.</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),base=API||location.origin,apis=[];
+function $(i){return document.getElementById(i)}
+function el(t,p,k){var e=document.createElement(t);for(var x in p||{})e[x]=p[x];(k||[]).forEach(function(c){e.append(c)});return e}
+function cur(){return apis[Number($("sel").value)]}
+function url(){var a=cur(),p=new URLSearchParams();Array.prototype.forEach.call($("fields").querySelectorAll("input"),function(i){if(i.value)p.set(i.name,i.value)});var q=p.toString();return base+a.route+(q?"?"+q:"")}
+function show(){var a=cur();if(!a)return;$("price").textContent="$"+a.priceUsd.toFixed(4)+" per request";
+  var u=url();$("curl").textContent='curl -i "'+u+'"';$("cmd").textContent='npm run buyer -- "'+u.replace(base,"")+'"';
+  $("js").textContent='import { wrapFetchWithPayment } from "@x402/fetch";\n// create `client` with your TEST wallet, see examples/javascript/pay.mjs\nconst pay = wrapFetchWithPayment(fetch, client);\nconst res = await pay("'+u+'");\nconsole.log(await res.json());'}
+function fields(){var a=cur(),f=$("fields");f.textContent="";var ex=a.example||{};Object.keys(ex).forEach(function(k){var i=el("input",{name:k,value:ex[k]});i.oninput=show;f.append(el("label",{textContent:k},[i]))});show()}
+fetch(API+"/marketplace").then(function(r){return r.json()}).then(function(d){apis=d.apis;apis.forEach(function(a,i){$("sel").append(el("option",{value:i,textContent:a.name+" ("+a.route+")"}))});$("sel").onchange=fields;fields()}).catch(function(){$("out").textContent="Could not load APIs. Is the seller running?"});
+$("f").onsubmit=function(e){e.preventDefault();$("out").textContent="Asking...";
+  fetch(url()).then(function(r){var h=r.headers.get("payment-required"),d="";if(h){try{d=JSON.stringify(JSON.parse(atob(h)),null,2)}catch(x){}}
+    return r.text().then(function(t){$("out").textContent="HTTP "+r.status+"\n"+(d||t).slice(0,2500)})}).catch(function(){$("out").textContent="Could not reach the server."})};
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
+})();
+</script><script src="icons.js"></script>
+</body></html>
