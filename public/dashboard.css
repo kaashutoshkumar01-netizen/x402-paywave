@@ -218,3 +218,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .themebtn{font-size:var(--fs-xs);padding:.3rem .7rem;border-radius:999px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .chip[hidden]{display:none}
+
+
+.txcopy{background:none;border:0;padding:0;color:inherit;text-decoration:underline dotted;cursor:copy}
+.txcopy:hover{color:var(--accent,#2dd4bf)}

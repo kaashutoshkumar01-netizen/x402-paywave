@@ -14,7 +14,7 @@ Only you can create a key, from your own account. Two providers have a free tier
 
 Put ONE key in `.env` on the server (on Railway: service variables), then restart `npm run seller`:
 ```
-GROQ_API_KEY=<REDACTED>          # or GEMINI_API_KEY=<REDACTED> or ANTHROPIC_API_KEY=...
+GROQ_API_KEY=...          # or GEMINI_API_KEY=... or ANTHROPIC_API_KEY=...
 # optional: AI_PROVIDER=groq|gemini|anthropic   AI_MODEL=...   ASSISTANT_DAILY_CALLS=300
 ```
 If several keys are set they work as an automatic fallback chain: the first service answers, and the next one is tried only if it fails (rate limit, bad key, server error, timeout, empty answer). The user sees an error only when every service failed. `AI_PROVIDERS=groq,gemini` sets the exact order; `AI_PROVIDER=groq` puts Groq first; with neither the order is Groq, Gemini, Anthropic. `AI_MODEL` changes the first service's model; `GROQ_MODEL`, `GEMINI_MODEL`, `ANTHROPIC_MODEL` change a specific one. A request that falls back counts once toward `ASSISTANT_DAILY_CALLS`.

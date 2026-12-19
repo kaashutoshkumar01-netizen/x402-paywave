@@ -94,8 +94,17 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
       d.settlements.forEach(function (s) {
         var tr = document.createElement("tr");
         cell(tr, new Date(s.time).toLocaleTimeString()); cell(tr, short(s.payer), "mono");
-        var td = document.createElement("td"), a = document.createElement("a");
-        a.href = s.explorerUrl || "#"; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = short(s.transaction); a.className = "mono";
+        var td = document.createElement("td"), a;
+        if (s.explorerUrl && /^https:\/\//.test(s.explorerUrl)) { // Public explorer
+          a = document.createElement("a"); a.href = s.explorerUrl; a.target = "_blank"; a.rel = "noopener noreferrer";
+        } else { // Private chain: copy transaction hash
+          a = document.createElement("button"); a.type = "button"; a.className = "txcopy"; a.title = "Copy transaction hash: " + s.transaction;
+          a.onclick = function () {
+            var done = function () { toast("Transaction hash copied. This is a private chain, so there is no public explorer page."); };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s.transaction).then(done, function () { toast(s.transaction); }); else toast(s.transaction);
+          };
+        }
+        a.textContent = short(s.transaction); a.classList.add("mono");
         td.appendChild(a); tr.appendChild(td); body.appendChild(tr);
       });
     }).catch(function () {});

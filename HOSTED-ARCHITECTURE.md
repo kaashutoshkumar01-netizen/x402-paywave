@@ -27,7 +27,7 @@ Do not replace this configuration with Base Sepolia or a real-money network.
 - Root directory: repository root
 - Build/deployment: root Dockerfile
 - Database: Railway PostgreSQL
-- DATABASE_URL: <REDACTED> Railway's private variable reference.
+- DATABASE_URL: use Railway's private variable reference.
 - PORT: use the port supplied by Railway.
 - CORS_ORIGIN: set to the final Vercel frontend domain.
 

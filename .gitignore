@@ -46,30 +46,3 @@ id_ed25519
 .gitignore.before-github-*
 data/payment-budget.json
 data/railway-payment-requests.json
-
-# Private credentials
-.env
-.env.*
-!.env.example
-.delivery-key
-*.key
-priv_sk
-*.p12
-*.pfx
-
-# Local runtime and private data
-node_modules/
-dist/
-logs/
-database/backups/
-backups/
-
-# Local backups and generated build artifacts
-*.pre-*
-*.backup-*
-*.bak-*
-data/*backup*/
-contracts/cache/
-contracts/out/
-
-*security-backup*
