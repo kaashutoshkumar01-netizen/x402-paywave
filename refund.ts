@@ -22,21 +22,6 @@ const FILE = path.resolve("refunds.json");
 const API = (process.env.SELLER_URL ?? "http://localhost:4021").replace(/\/$/, "");
 const RPC = LOCAL ? (process.env.LOCAL_RPC ?? NET.rpcDefault) : process.env.BASE_SEPOLIA_RPC_URL || NET.rpcDefault;
 const book = () => RefundBook.load(fs.existsSync(FILE) ? fs.readFileSync(FILE, "utf8") : null);
-
-const LOCK = FILE + ".lock";
-function saveBook(b: RefundBook) {
-  const tmp = FILE + "." + process.pid + ".tmp";
-  fs.writeFileSync(tmp, b.dump(), { flag: "wx", mode: 0o600 });
-  fs.renameSync(tmp, FILE);
-}
-function acquireLock(): () => void {
-  const fd = fs.openSync(LOCK, "wx", 0o600);
-  fs.writeFileSync(fd, String(process.pid));
-  return () => {
-    try { fs.closeSync(fd); } catch {}
-    try { fs.unlinkSync(LOCK); } catch {}
-  };
-}
 const [cmd, a, ...rest] = process.argv.slice(2);
 
 async function main() {
@@ -60,13 +45,11 @@ async function main() {
     return;
   }
   if (cmd === "pay" || cmd === "reject") {
-    const release = acquireLock();
-    process.on("exit", release);
     const b = book();
     const r = b.get(Number(a));
     if (!r) throw new Error(`No refund #${a}. Run: npm run refund -- list`);
     if (r.status !== "pending") throw new Error(`Refund #${r.id} is already ${r.status}.`);
-    if (cmd === "reject") { b.reject(r.id, rest.join(" ") || "Rejected"); saveBook(b); return console.log(`Rejected #${r.id}`); }
+    if (cmd === "reject") { b.reject(r.id, rest.join(" ") || "Rejected"); fs.writeFileSync(FILE, b.dump()); return console.log(`Rejected #${r.id}`); }
     const key = process.env.SELLER_PRIVATE_KEY as `0x${string}` | undefined;
     if (!key) throw new Error("Set SELLER_PRIVATE_KEY in .env (the seller wallet) to send refunds.");
     const account = privateKeyToAccount(key);
@@ -75,16 +58,12 @@ async function main() {
     const rpc = async (method: string, params: unknown[] = []) => { const j: any = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json(); if (j.error) throw new Error(j.error.message); return j.result; };
     if (Number(BigInt(await rpc("eth_chainId"))) !== NET.chainId) throw new Error(`RPC is not chain ${NET.chainId}. Refusing to send.`);
     const chain = makeRpcChain({ rpc, chainId: NET.chainId, token: NET.usdc, sender: account.address, send: (to, data) => wallet.sendTransaction({ to: to as `0x${string}`, data: data as `0x${string}` }) });
-    if (!b.markProcessing(r.id, new Date().toISOString()))
-      throw new Error("Refund reservation failed.");
-    saveBook(b);
     console.log(`Paying refund #${r.id} on ${NET.name}…`);
     const done = await executeRefund(chain, r); // simulate-free: checks funds, sends, waits for the receipt, checks the payer balance rose
     const hash = done.tx;
     const fresh = book(); // re-read in case the seller added requests meanwhile
-    if (!fresh.markRefunded(r.id, hash))
-      throw new Error(`Transaction ${hash} succeeded but state update failed. Reconcile manually; do not retry.`);
-    saveBook(fresh);
+    fresh.markRefunded(r.id, hash);
+    fs.writeFileSync(FILE, fresh.dump());
     console.log(`Refunded $${(r.amountMicro / 1e6).toFixed(4)} to ${r.payer}\n${txLink(hash)}`);
     return;
   }

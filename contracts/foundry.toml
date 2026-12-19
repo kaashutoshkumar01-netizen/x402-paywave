@@ -1,6 +1,18 @@
 [profile.default]
 src = "."
 test = "test"
+script = "script"
 out = "out"
 libs = []
 solc_version = "0.8.28"
+via_ir = true
+evm_version = "cancun"
+# Contracts here are testnet / local only. TaskEscrow is NOT audited.
+
+[fuzz]
+runs = 1000
+
+[invariant]
+runs = 256
+depth = 64
+fail_on_revert = false

@@ -124,7 +124,6 @@ body[data-mode=home] .side,body[data-mode=home] .apptop{display:none}
   .mtop .btn{margin-left:auto}
 }
 @media (prefers-reduced-motion:reduce){.side{transition:none}}
-.embed #demo-banner{display:none}
 
 /* ---------------- landing ---------------- */
 .lp{display:block;max-width:70rem;margin:0 auto;padding:0 1.2rem 2rem}
@@ -218,3 +217,4 @@ h2.sec{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .themebtn{font-size:var(--fs-xs);padding:.3rem .7rem;border-radius:999px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.chip[hidden]{display:none}

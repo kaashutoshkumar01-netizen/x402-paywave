@@ -9,7 +9,7 @@
   // Only a page of this site; anything else goes to the dashboard.
   function nextUrl() {
     var n = new URLSearchParams(location.search).get("next") || "", m = NEXT_OK.exec(n);
-    return m && m[1] !== "login" && m[1] !== "signup" ? n : "index.html#/dashboard";
+    return m && ["login", "signup", "forgot", "reset"].indexOf(m[1]) < 0 ? n : "index.html#/dashboard";
   }
   // A page that was opened inside the dashboard frame must leave the frame (the session ended).
   function leaveFrame() { if (window.top !== window.self) { try { window.top.location.href = location.href; } catch (e) {} } }

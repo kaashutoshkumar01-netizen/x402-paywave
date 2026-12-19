@@ -1,10 +1,13 @@
 // Provider registry: accounts, API registration, ownership verification, admin approval, suspension.
 // Storage is a JSON document here (works with no database). database/schema.sql has the PostgreSQL version of the same tables.
+import crypto from "node:crypto";
 import { checkPassword, hashPassword, newToken, passwordProblem, type Role } from "./auth.ts";
 import { CATEGORIES } from "./services.ts";
 import { checkProviderUrl } from "./ssrf.ts";
 
-export type User = { id: string; email: string; role: Role; passwordHash: string; emailVerified: boolean; emailToken: string | null; suspended: boolean; createdAt: string };
+export type User = { id: string; email: string; role: Role; passwordHash: string; emailVerified: boolean; emailToken: string | null; suspended: boolean; createdAt: string;
+  // Forgot password: only a hash of the emailed token is kept. sessionsFrom ends every older sign-in after a reset.
+  resetHash?: string | null; resetExpires?: number | null; resetAskedAt?: number | null; sessionsFrom?: number };
 export type ApiStatus = "pending" | "ownership_verified" | "approved" | "published" | "suspended" | "rejected";
 export type RegisteredApi = {
   id: string; ownerId: string; name: string; description: string; category: string;
@@ -13,6 +16,10 @@ export type RegisteredApi = {
   calls: number; earnedMicro: number; createdAt: string; lastHealth: { ok: boolean; at: string } | null;
 };
 export type AuditEvent = { time: string; actor: string; action: string; target: string };
+
+export const RESET_TTL_MS = 30 * 60_000; // a reset link works for 30 minutes
+export const RESET_GAP_MS = 60_000; // at most one new link per account per minute
+const sha256 = (x: string) => crypto.createHash("sha256").update(x).digest("hex");
 
 export const MIN_PRICE_MICRO = 100; // $0.0001
 export const MAX_PRICE_MICRO = 10_000_000; // $10
@@ -36,6 +43,8 @@ export class Registry {
     if (json) { const d = JSON.parse(json); r.users = d.users ?? []; r.apis = d.apis ?? []; r.audit = d.audit ?? []; r.seq = d.seq ?? r.users.length + r.apis.length; }
     return r;
   }
+  // Replace this object's contents with a saved copy (another server changed the shared registry). Keeps the same object, so references stay valid.
+  adopt(json: string) { const d = JSON.parse(json); this.users = d.users ?? []; this.apis = d.apis ?? []; this.audit = d.audit ?? []; this.seq = d.seq ?? this.users.length + this.apis.length; }
   dump() { return JSON.stringify({ users: this.users, apis: this.apis, audit: this.audit.slice(-500), seq: this.seq }, null, 2); }
   private id(p: string) { this.seq += 1; return `${p}_${this.seq.toString(36)}${newToken(4)}`; }
   private log(actor: string, action: string, target: string) { this.audit.push({ time: this.now(), actor, action, target }); }
@@ -58,6 +67,36 @@ export class Registry {
     if (!u) return fail("invalid or used verification token");
     u.emailVerified = true; u.emailToken = null;
     this.log(u.id, "verify-email", u.email);
+    return { ok: true, value: u };
+  }
+  // Forgot password. Returns a token only when a link should be emailed; the caller answers the same way either way,
+  // so the page cannot be used to find out who has an account.
+  requestReset(email: string, nowMs: number = Date.now()): Result<{ user: User; token: string } | null> {
+    const u = this.users.find((x) => x.email === email.trim().toLowerCase());
+    if (!u || u.suspended) return { ok: true, value: null };
+    if (u.resetAskedAt != null && nowMs - u.resetAskedAt < RESET_GAP_MS) return { ok: true, value: null };
+    const token = newToken(32);
+    u.resetHash = sha256(token); u.resetExpires = nowMs + RESET_TTL_MS; u.resetAskedAt = nowMs;
+    this.log(u.id, "password-reset-request", u.email);
+    return { ok: true, value: { user: u, token } };
+  }
+  private byResetToken(token: string, nowMs: number): User | null {
+    if (typeof token !== "string" || token.length < 20 || token.length > 200) return null;
+    const h = sha256(token);
+    const u = this.users.find((x) => x.resetHash && x.resetHash === h);
+    return u && u.resetExpires && u.resetExpires > nowMs && !u.suspended ? u : null;
+  }
+  checkResetToken(token: string, nowMs: number = Date.now()): boolean { return !!this.byResetToken(token, nowMs); }
+  resetPassword(token: string, newPassword: string, nowMs: number = Date.now()): Result<User> {
+    const u = this.byResetToken(token, nowMs);
+    if (!u) return fail("this reset link is invalid, expired or already used");
+    const pp = passwordProblem(newPassword);
+    if (pp) return fail(pp); // the link stays valid so the person can try again
+    u.passwordHash = hashPassword(newPassword);
+    u.resetHash = null; u.resetExpires = null;
+    u.emailVerified = true; u.emailToken = null; // the link reached the mailbox, so the address is proven
+    u.sessionsFrom = nowMs; // every sign-in made before this moment stops working
+    this.log(u.id, "password-reset", u.email);
     return { ok: true, value: u };
   }
   login(email: string, password: string): Result<User> {

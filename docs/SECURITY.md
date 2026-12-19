@@ -13,4 +13,11 @@ Testnet only. Never put a real private key in the repo, a `VITE_` variable or a 
 | AI assistant | Key server-side only; input limits; per-IP rate limit and daily cap; AI-made SVG refused if it has scripts, external links or images | `src/assistant.ts` | `test/assistant.test.ts` |
 | Secrets | `.env` and `.delivery-key` are never shipped; dedicated signing keys | `.gitignore`, `docs/DEPLOYMENT.md` | manual check of the zips |
 
+| Secret scanning | `npm run secrets:scan` finds keys, tokens, `.env`, runtime data; runs in CI; never prints the secret | `scripts/secret-scan.mjs` | `test/security-tools.test.ts` |
+| Key rotation | `npm run keys:rotate`, procedure in `docs/KEY-ROTATION.md` | `scripts/rotate-keys.mjs` | `test/security-tools.test.ts` |
+| Dependency audit | `npm run audit:deps` (needs internet), in CI | `scripts/audit.mjs` | CI only: not run by the author |
+| Escrow properties | Fuzz (12 properties x 1000 runs) and invariants (solvency, conservation, legal transitions) | `contracts/test/TaskEscrowFuzz.t.sol`, `TaskEscrowInvariant.t.sol` | `npm run foundry:fuzz` |
+| Threat model | Actors, assets, STRIDE, known gaps | `docs/THREAT-MODEL.md` | n/a |
+| Rate limits | free 60/min, login 5/min, register 5/h, API registration 5/h, feedback 5/h, assistant 10/min, ChainPay 5/min | `seller.ts` `makeLimiter` | `test/ratelimit.test.ts` |
+
 Not covered: a professional audit, load testing, and the real Base Sepolia facilitator path.

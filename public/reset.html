@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>Choose a new password · Paywave</title><meta name="theme-color" content="#0b1220" /><link rel="icon" href="icon-192.png" />
+<script src="theme.js"></script><link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="auth.css" />
+</head><body>
+<main class="authpage"><div class="authcard">
+  <a class="brand" href="index.html#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
+  <div><h1>Choose a new password</h1><p class="sub" id="sub">Checking your link…</p></div>
+  <form id="f" novalidate hidden>
+    <label for="pw">New password<span class="pwrow"><input id="pw" type="password" autocomplete="new-password" required aria-describedby="rules" autofocus><button type="button" id="show" aria-pressed="false">Show</button></span></label>
+    <ul class="rules" id="rules" aria-live="polite"><li data-r="len">At least 10 characters</li><li data-r="let">A letter</li><li data-r="dig">A digit</li></ul>
+    <label for="pw2">Confirm new password<input id="pw2" type="password" autocomplete="new-password" required></label>
+    <p class="formmsg err" id="err" role="alert" hidden></p>
+    <button class="btn primary go" id="go" type="submit">Change password</button>
+  </form>
+  <div id="bad" hidden>
+    <p class="formmsg err">This reset link is invalid, expired or already used.</p>
+    <p class="swap"><a href="forgot.html">Get a new link</a></p>
+  </div>
+  <p class="swap"><a href="login.html">Back to sign in</a></p>
+</div></main>
+<script src="config.js"></script><script src="icons.js"></script><script src="auth.js"></script>
+<script>
+(function(){
+var A=PaywaveAuth,$=function(i){return document.getElementById(i)};
+A.leaveFrame();
+// Read the token, then take it out of the address bar so it is not left in history or shared by accident.
+var token=new URLSearchParams(location.search).get("token")||"";
+try{history.replaceState(null,"",location.pathname)}catch(e){}
+function err(t){$("err").textContent=t;$("err").hidden=!t}
+function bad(){$("sub").textContent="";$("f").hidden=true;$("bad").hidden=false}
+if(!token){bad()}else{
+ A.call("POST","/auth/reset-check",{token:token}).then(function(j){
+  if(!j.ok){bad();return}$("sub").textContent="Pick a password you do not use anywhere else.";$("f").hidden=false;$("pw").focus()
+ }).catch(function(x){$("sub").textContent="";$("f").hidden=false;err(x.message||"Could not check the link.")})}
+function rules(){var v=$("pw").value,ok={len:v.length>=10,let:/[a-zA-Z]/.test(v),dig:/\d/.test(v)};
+ [].forEach.call(document.querySelectorAll("#rules li"),function(li){li.className=ok[li.getAttribute("data-r")]?"ok":""});return ok.len&&ok.let&&ok.dig}
+$("pw").oninput=rules;
+$("show").onclick=function(){var on=$("pw").type==="password";$("pw").type=on?"text":"password";$("pw2").type=on?"text":"password";$("show").textContent=on?"Hide":"Show";$("show").setAttribute("aria-pressed",on?"true":"false")};
+$("f").onsubmit=function(e){e.preventDefault();err("");
+ if(!rules()){err("The password does not meet the rules above.");return}
+ if($("pw").value!==$("pw2").value){err("The two passwords do not match.");return}
+ $("go").disabled=true;$("go").textContent="Saving…";
+ A.call("POST","/auth/reset",{token:token,password:$("pw").value}).then(function(){location.replace("login.html?reset=1")}).catch(function(x){
+  $("go").disabled=false;$("go").textContent="Change password";
+  if(x.status===400&&/invalid|expired|used/i.test(x.message||"")){bad();return}
+  err(x.message||"Could not change the password.")})};
+})();
+</script></body></html>

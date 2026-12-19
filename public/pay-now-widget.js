@@ -69,8 +69,9 @@
   fetch("/chain-pay/config").then(r => r.json()).then(cfg => {
     if (!cfg || !cfg.enabled) return;
     // Keep Ubuntu and Railway payment networks strictly independent.
-    if (isLocal && Number(cfg.chainId) !== 31338) return;
-    if (!isLocal && Number(cfg.chainId) !== 84532) return;
+    // Ubuntu (localhost): the private chain 31338, or a public test network (Base Sepolia / Ethereum Sepolia) when its own .env says so.
+    if (isLocal && ![31338, 84532, 11155111].includes(Number(cfg.chainId))) return;
+    if (!isLocal && Number(cfg.chainId) !== 84532 && Number(cfg.chainId) !== 11155111) return; // hosted: Base Sepolia or Ethereum Sepolia (test tokens only)
     const mm = cfg.metamask, au = cfg.auto;
     box.innerHTML = `
       <div class="pn-head"><span class="ico">⛓</span><div><h2>Pay Now</h2><div class="label">${cfg.network} · test USDC</div></div></div>

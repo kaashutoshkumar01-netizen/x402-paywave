@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Feedback</title><script src="embed.js"></script><script src="theme.js"></script>
+<link rel="stylesheet" href="dashboard.css" />
+<style>form.f{display:grid;gap:.7rem;max-width:560px}label{display:grid;gap:.25rem;font-size:.9rem}input,select,textarea{padding:.5rem;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit;font:inherit}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Feedback</h1><p>You tried Paywave as a buyer or a provider. Tell us how it went. It takes one minute.</p></div></div>
+<main class="page">
+<section class="card"><form class="f" id="f">
+  <label>You tried it as a<select id="role" required><option value="buyer">Buyer (paid for an API call)</option><option value="provider">Provider (listed an API)</option><option value="other">Other (just looked around)</option></select></label>
+  <label>Overall rating (1 = bad, 5 = great)<select id="rating" required><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select></label>
+  <label>How easy was it? (1 = hard, 5 = easy)<select id="ease"><option value="">Skip</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+  <label>Did it work for you?<select id="worked"><option value="">Skip</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+  <label>What was confusing, broken or missing? (up to 1000 characters)<textarea id="text" rows="4" maxlength="1000"></textarea></label>
+  <label>A name or label so we can count testers (optional, not an e-mail)<input id="handle" maxlength="40" placeholder="for example: riya-cse"></label>
+  <button type="submit">Send feedback</button>
+</form><p id="msg" class="label" role="status" aria-live="polite"></p>
+<p class="label">Do not write e-mail addresses, keys or seed phrases here. Test money only.</p></section>
+<section class="card"><p class="label" id="count"></p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,""),$=function(i){return document.getElementById(i)};
+function count(){fetch(API+"/feedback/summary").then(function(r){return r.json()}).then(function(s){$("count").textContent=s.responses?s.responses+" responses from "+s.testers+" named testers so far. Thank you!":"Be the first to send feedback."}).catch(function(){})}
+$("f").onsubmit=function(e){e.preventDefault();var m=$("msg");m.textContent="Sending...";
+  fetch(API+"/feedback",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({role:$("role").value,rating:Number($("rating").value),ease:$("ease").value,worked:$("worked").value,text:$("text").value,handle:$("handle").value})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not send");return j})}).then(function(j){m.textContent=j.message;$("f").reset();count()}).catch(function(x){m.textContent=x.message})};
+count();
+})();
+</script><script src="icons.js"></script>
+</body></html>

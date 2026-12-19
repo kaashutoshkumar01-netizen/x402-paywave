@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-// @ts-ignore -- browser JavaScript is tested at runtime
+// @ts-ignore browser script without a type file
 await import("../public/qr.js");
 const QR = (globalThis as any).PaywaveQR as { matrix(t: string, mask?: number): { size: number; version: number; get(x: number, y: number): boolean }; svg(t: string, px?: number): string };
 const rows = (t: string) => { const q = QR.matrix(t); const r: string[] = []; for (let y = 0; y < q.size; y++) { let s = ""; for (let x = 0; x < q.size; x++) s += q.get(x, y) ? "1" : "0"; r.push(s); } return r; };

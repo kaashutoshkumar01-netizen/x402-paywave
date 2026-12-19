@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Status</title><script src="embed.js"></script><script src="theme.js"></script>
+<link rel="stylesheet" href="dashboard.css" />
+<style>.pill{display:inline-block;padding:.15rem .6rem;border-radius:999px;font-weight:600;font-size:.85rem}.p-ok{background:#1f9d5533;color:#1f9d55}.p-degraded{background:#e0a80033;color:#b07d00}.p-down{background:#d9363e33;color:#d9363e}.p-off{background:#8884;color:inherit}
+.big{font-size:1.5rem;font-weight:700}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem}.k{display:grid;gap:.1rem}.k b{font-size:1.25rem}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--border)}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Status</h1><p>Is Paywave working right now? Checked live; refreshes every 15 seconds.</p></div></div>
+<main class="page">
+<section class="card"><div id="overall" class="big" role="status" aria-live="polite">Checking...</div><p class="label" id="meta"></p></section>
+<section class="card"><h2>Components</h2><table><thead><tr><th>Part</th><th>State</th><th>Detail</th><th>Time</th></tr></thead><tbody id="rows"><tr><td colspan="4">Loading...</td></tr></tbody></table></section>
+<section class="card"><h2>Last 5 minutes</h2><div class="grid2" id="req"></div></section>
+<section class="card"><p class="label">This page shows service health only: no wallets, keys or users. Testers: <a href="feedback.html">tell us how it went</a>. Provider reputation: <a href="trust.html">trust leaderboard</a>. <a href="students.html">Paywave for students</a>.</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,"");
+function $(i){return document.getElementById(i)}
+function el(t,p,k){var e=document.createElement(t);for(var x in p||{})e[x]=p[x];(k||[]).forEach(function(c){e.append(c)});return e}
+var WORD={ok:"Working",degraded:"Partly working",down:"Not working",off:"Not used"};
+function pill(s){return el("span",{className:"pill p-"+s,textContent:WORD[s]||s})}
+function stat(label,val){return el("div",{className:"k"},[el("span",{className:"label",textContent:label}),el("b",{textContent:String(val)})])}
+function render(d){
+  var o=$("overall");o.textContent="";o.append(pill(d.status),document.createTextNode("  "+({ok:"All systems working",degraded:"Some parts have problems",down:"A critical part is down"}[d.status]||"")));
+  $("meta").textContent="Network: "+d.network+" | checked "+new Date(d.checkedAt).toLocaleTimeString();
+  var b=$("rows");b.textContent="";d.checks.forEach(function(c){b.append(el("tr",{},[el("td",{textContent:c.name}),el("td",{},[pill(c.state)]),el("td",{textContent:c.detail||""}),el("td",{textContent:c.ms!=null?c.ms+" ms":""})]))});
+  var r=d.requests,q=$("req");q.textContent="";[["Requests",r.total],["Server errors (5xx)",r.server5xx],["Error rate",(r.errorRate*100).toFixed(1)+"%"],["Median time",r.p50ms+" ms"],["Slowest 5%",r.p95ms+" ms"],["Payment prompts (402)",r.paymentRequired402]].forEach(function(x){q.append(stat(x[0],x[1]))});
+}
+function load(){fetch(API+"/status.json",{cache:"no-store"}).then(function(r){return r.json()}).then(render).catch(function(){var o=$("overall");o.textContent="";o.append(pill("down"),document.createTextNode("  Cannot reach the server"));})}
+load();setInterval(load,15000);
+})();
+</script><script src="icons.js"></script>
+</body></html>

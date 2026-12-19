@@ -27,6 +27,7 @@
 .swap{margin:0;text-align:center;color:var(--muted);font-size:.9rem}.swap a{color:var(--accent);font-weight:600}
 .fine{margin:0;color:var(--muted);font-size:.78rem;text-align:center}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
+.forgot{margin:-.4rem 0 0;text-align:right;font-size:.85rem}.forgot a{color:var(--accent);font-weight:600}
 .devlink{word-break:break-all;font-size:.8rem}
 /* shell header */
 .acct{display:inline-flex;align-items:center;gap:.5rem;flex:none}
@@ -35,3 +36,4 @@
 .mtop .acct{margin-left:auto}
 @media (max-width:56rem){.mtop .acct+.btn{display:none}.acct .who{display:none}.acct .btn{padding:.4rem .7rem}}
 @media (max-width:30rem){.roles{grid-template-columns:1fr}.apptop{gap:.4rem;padding:.5rem .6rem}.apptop #ptitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.apptop .chip #chipText{display:none}.apptop .themebtn{padding:.35rem .5rem;font-size:.78rem}.acct .btn{padding:.35rem .55rem;font-size:.8rem}}
+.authcard [hidden]{display:none!important}

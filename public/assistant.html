@@ -7,57 +7,255 @@
 .m{max-width:46rem;padding:var(--sp-2) var(--sp-3);border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);overflow-wrap:anywhere}
 .m.u{justify-self:end;background:var(--elev)}.m.err{border-color:var(--rose);color:var(--rose)}
 .m p{margin:0 0 var(--sp-2)}.m p:last-child{margin:0}.m pre{margin:var(--sp-2) 0;padding:var(--sp-2);border-radius:8px;background:var(--code-bg);overflow:auto;font-size:var(--fs-sm)}
+.m h3,.m h4,.m h5,.m h6{margin:var(--sp-3) 0 var(--sp-2);line-height:1.25}.m h3{font-size:var(--fs-lg)}.m h4{font-size:var(--fs-md)}.m h5,.m h6{font-size:var(--fs-sm)}
+.m ul,.m ol{margin:0 0 var(--sp-2);padding-left:1.4rem}.m li{margin:.15rem 0}.m hr{border:0;border-top:1px solid var(--border);margin:var(--sp-3) 0}
+.m blockquote{margin:var(--sp-2) 0;padding:.2rem var(--sp-3);border-left:3px solid var(--accent);color:var(--muted)}
+.m code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--code-bg);padding:.05rem .3rem;border-radius:4px}.m pre code{background:none;padding:0}
+.m a{color:var(--accent)}.tblwrap{overflow-x:auto;margin:var(--sp-2) 0}.m table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+.m th,.m td{border:1px solid var(--border);padding:.35rem .6rem;text-align:left;vertical-align:top}.m th{background:var(--elev)}
 .m img{max-width:100%;height:auto;border-radius:8px;background:#fff;display:block}
 .m .tools{margin-top:var(--sp-2);display:flex;gap:var(--sp-2);flex-wrap:wrap;font-size:var(--fs-xs)}
+.page .card.chat{overflow:visible}
 #f{display:grid;gap:var(--sp-2);margin-top:var(--sp-3)}
-#q{width:100%;min-height:3.2rem;max-height:10rem;resize:vertical;padding:.6rem;border-radius:10px;border:1px solid var(--border);background:transparent;color:inherit;font:inherit}
+.field{position:relative;display:flex;align-items:flex-end;border:1px solid var(--border);border-radius:26px;background:var(--surface);padding:.35rem .4rem .35rem 1.1rem}
+.field:focus-within{border-color:var(--accent)}
+#q{flex:1;min-height:2.4rem;max-height:10rem;resize:none;padding:.55rem 0;border:0;outline:0;background:transparent;color:inherit;font:inherit;line-height:1.4}
+#q::placeholder{color:var(--muted)}
+.send{flex:none;width:2.4rem;height:2.4rem;border-radius:50%;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
+.send:hover:not(:disabled),.send.ready{color:var(--accent)}.send:disabled{opacity:.4;cursor:default}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
+.left{display:flex;align-items:center;gap:.15rem;flex-wrap:wrap}
+.ib{display:inline-flex;align-items:center;gap:.2rem;height:2.2rem;min-width:2.2rem;justify-content:center;padding:0 .5rem;border-radius:10px;border:0;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:var(--fs-sm)}
+.ib:hover:not(:disabled),.ib[aria-expanded=true],.ib.on{background:var(--elev);color:var(--text)}.ib:disabled{opacity:.4;cursor:default}
+.ib.on{color:var(--rose)}.ib svg{width:1.15rem;height:1.15rem}.ib .chev{width:.7rem;height:.7rem}
+.note{color:var(--muted);font-size:var(--fs-xs)}
+.menuwrap{position:relative}
+.menu{position:absolute;bottom:calc(100% + .35rem);left:0;z-index:20;max-height:min(24rem,55vh);overflow-y:auto;min-width:15.5rem;max-width:calc(100vw - 2rem);padding:.3rem;border-radius:14px;border:1px solid var(--border);background:var(--surface);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.menu[hidden]{display:none}
+.mi{display:flex;align-items:center;gap:.6rem;width:100%;padding:.55rem .7rem;border:0;border-radius:10px;background:transparent;color:var(--text);font:inherit;font-size:var(--fs-sm);text-align:left;cursor:pointer}
+.mi:hover:not(:disabled),.mi:focus-visible{background:var(--elev)}.mi:disabled{color:var(--muted);cursor:default}
+.mi svg{width:1.1rem;height:1.1rem;flex:none;color:var(--muted)}.mi small{margin-left:auto;color:var(--muted);font-size:var(--fs-xs)}
+.sub{margin:.1rem 0 .3rem 1.7rem;display:grid;gap:.1rem}.sub[hidden]{display:none}
+.sub .mi{padding:.4rem .6rem}.mi[aria-checked=true]::after{content:"\2713";margin-left:auto;color:var(--accent)}
+.chipsrow{display:flex;gap:.4rem;flex-wrap:wrap}.chipsrow[hidden]{display:none}
+.tag{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .35rem .2rem .7rem;border-radius:999px;border:1px solid var(--border);background:var(--elev);font-size:var(--fs-sm)}
+.tag button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 .3rem;font-size:1rem;line-height:1}.tag button:hover{color:var(--rose)}
+.m video{max-width:100%;border-radius:8px;background:#000;display:block}
+.m video,.m img{max-height:55vh;object-fit:contain}
 .chips{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin:var(--sp-2) 0}.chips button{font-size:var(--fs-sm)}
-.row2{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:520px){.note{width:100%}}
 </style></head>
 <body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Assistant</h1></div></div>
 <main class="page">
-<section class="card" aria-label="Chat">
+<section class="card chat" aria-label="Chat">
   <p class="label" id="off" hidden></p>
   <div id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
   <div class="chips" id="chips"></div>
-  <form id="f"><label for="q" class="label">Your message</label>
-    <textarea id="q" maxlength="4000" placeholder="Type here. Enter to send, Shift+Enter for a new line." required></textarea>
-    <div class="row2"><button class="primary" id="send" type="submit">Send</button><button type="button" id="draw">Draw a picture</button><button type="button" id="photo" hidden>Make a photo-style image</button><button type="button" id="clear">New chat</button><span class="label" id="st" role="status"></span></div>
+  <form id="f" autocomplete="off">
+    <div class="chipsrow" id="attach" hidden></div>
+    <div class="field">
+      <label for="q" class="sr">Your message</label>
+      <textarea id="q" rows="1" maxlength="4000" placeholder="Reply"></textarea>
+      <button class="send" id="send" type="submit" title="Send" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v7a3 3 0 0 1-3 3H5"/><path d="M9 11l-4 4 4 4"/></svg></button>
+    </div>
+    <div class="bar">
+      <div class="left">
+        <div class="menuwrap"><button class="ib" id="plus" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" title="Add" aria-label="Add: files, design system, image, video, plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <div class="menu" id="menu" role="menu" aria-label="Add" hidden>
+            <button class="mi" role="menuitem" type="button" id="miFile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 5 5l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15 8"/></svg>Upload or add files<small>text</small></button>
+            <button class="mi" role="menuitem" type="button" id="miDesign" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="15.5" cy="10" r="1"/><path d="M12 21a2.5 2.5 0 0 1 0-5h1.5a2 2 0 0 0 0-4"/></svg>Design system<small id="dsName">Paywave</small></button>
+            <div class="sub" id="dsList" role="group" aria-label="Design system" hidden></div>
+            <button class="mi" role="menuitem" type="button" id="miImage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg>Image generation<small id="imgNote"></small></button>
+            <button class="mi" role="menuitem" type="button" id="miPhoto" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo-style image</button>
+            <button class="mi" role="menuitem" type="button" id="miVideo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Video generation<small id="vidNote"></small></button>
+            <button class="mi" role="menuitem" type="button" id="miPlug" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>Plugins<small>built-in</small></button>
+            <div class="sub" id="plList" role="group" aria-label="Plugins" hidden></div>
+          </div></div>
+        <button class="ib" id="mic" type="button" aria-pressed="false" title="Voice typing" aria-label="Voice typing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <div class="menuwrap"><button class="ib" id="lang" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="langmenu" title="Language" aria-label="Language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 11v2"/></svg><span id="langcode">EN</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="menu" id="langmenu" role="menu" aria-label="Language for voice typing and answers" hidden></div></div>
+        <button class="ib" id="clear" type="button">New chat</button>
+        <span class="label" id="st" role="status"></span>
+      </div>
+      <span class="note">Paywave Assistant is AI and can make mistakes.</span>
+    </div>
+    <input type="file" id="file" multiple hidden accept=".txt,.md,.csv,.json,.js,.ts,.py,.sol,.html,.css,.log,.xml,.yml,.yaml,.env.example,text/plain" />
   </form>
-  <p class="label">Test tokens only. Never paste a private key or seed phrase here. Video generation is not available. The assistant can make mistakes; check important facts.</p>
-</section>
+  </section>
 </main>
+<script src="md.js"></script>
 <script src="config.js"></script>
 <script>
 (function(){
 var API=(window.PAYWAVE_API||"").replace(/\/$/,""),$=function(i){return document.getElementById(i)};
-var log=$("log"),q=$("q"),st=$("st"),hist=[],busy=false,cfg={chat:false,image:false};
+var log=$("log"),q=$("q"),st=$("st"),hist=[],busy=false,cfg={chat:false,image:false,mode:"basic"},mode="chat",files=[],rec=null;
 var SUGG=["How do I pay for an API as a buyer?","How does a seller (provider) publish an API and get paid?","How do I check that a receipt is real?","What happens if a payment is pending or fails?","Explain how a refund works","Explain blockchain in simple words"];
+var LANGS=[["en-IN","EN","English (India)",""],["hi-IN","HI","Hindi","Hindi"],["kn-IN","KN","Kannada","Kannada"],["ta-IN","TA","Tamil","Tamil"],["te-IN","TE","Telugu","Telugu"],["ml-IN","ML","Malayalam","Malayalam"],["mr-IN","MR","Marathi","Marathi"],["bn-IN","BN","Bengali","Bengali"],["gu-IN","GU","Gujarati","Gujarati"],["pa-IN","PA","Punjabi","Punjabi"],["ur-IN","UR","Urdu","Urdu"],["en-US","US","English (US)",""]];
+var STYLES=[["paywave","Paywave","Use colours green #34d399 and purple #8b7cf6 on dark navy #0b1220 with white text."],["minimal","Minimal black and white","Use black line art on white."],["bright","Bright and playful","Use bright playful colours on a light background."],["soft","Soft light","Use a soft light background #f6f8fb with green #047857 accents."]];
+var lang=LANGS[0],style=STYLES[0];
+try{var sl=localStorage.getItem("paywave-lang"),ss=localStorage.getItem("paywave-style");lang=LANGS.filter(function(l){return l[0]===sl})[0]||lang;style=STYLES.filter(function(x){return x[0]===ss})[0]||style}catch(e){}
 function save(){try{sessionStorage.setItem("paywave-chat",JSON.stringify(hist.slice(-20)))}catch(e){}}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-function rich(parent,text){var parts=text.split(/```/);parts.forEach(function(p,i){if(i%2){var pre=el("pre");pre.appendChild(el("code",null,p.replace(/^[\w-]*\n/,"").replace(/\n$/,"")));parent.appendChild(pre)}else p.split(/\n{2,}/).forEach(function(par){if(par.trim())parent.appendChild(el("p",null,par.trim()))})})}
-function add(role,text,extra){var m=el("div","m "+(role==="user"?"u":role==="error"?"err":"a"));m.setAttribute("data-role",role);if(role==="error")m.setAttribute("role","alert");rich(m,text);if(extra)extra(m);log.appendChild(m);log.scrollTop=log.scrollHeight;return m}
-function tools(m,copy,imgSrc,name){var t=el("div","tools");if(copy){var b=el("button","themebtn","Copy");b.type="button";b.onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(copy).then(function(){b.textContent="Copied"},function(){})};t.appendChild(b)}
- if(imgSrc){var a=el("a",null,"Download");a.href=imgSrc;a.download=name;t.appendChild(a)}m.appendChild(t)}
+function rich(parent,text,plain){if(plain){var p=el("p",null,text);p.style.whiteSpace="pre-wrap";parent.appendChild(p)}else PaywaveMd.render(parent,text)}
+function add(role,text,extra){var m=el("div","m "+(role==="user"?"u":role==="error"?"err":"a"));m.setAttribute("data-role",role);if(role==="error")m.setAttribute("role","alert");if(text)rich(m,text,role==="user"||role==="error");if(extra)extra(m);log.appendChild(m);log.scrollTop=log.scrollHeight;return m}
+function tools(m,copy,href,name,label){var t=el("div","tools");if(copy){var b=el("button","themebtn","Copy");b.type="button";b.onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(copy).then(function(){b.textContent="Copied"},function(){})};t.appendChild(b)}
+ if(href){var a=el("a",null,label||"Download");a.href=href;a.download=name;t.appendChild(a)}m.appendChild(t);return t}
 function post(path,body){return fetch(API+path,{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok)throw new Error(d.error||"Something went wrong ("+r.status+").");return d})})}
-function lock(on,msg){busy=on;["send","draw","photo","clear"].forEach(function(i){$(i).disabled=on});if(!on&&cfg.mode==="basic")$("draw").disabled=true;st.textContent=msg||""}
+function getJson(path){return fetch(API+path,{cache:"no-store"}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok)throw new Error(d.error||"Not available on this server ("+r.status+").");return d})})}
+function lock(on,msg){busy=on;["send","plus","mic","lang","clear"].forEach(function(i){$(i).disabled=on});st.textContent=msg||""}
 function fail(e){add("error",e&&e.message?e.message:"Could not reach the server. Is the seller running?")}
-function sendChat(text){if(busy||!text.trim())return;add("user",text);hist.push({role:"user",content:text});q.value="";lock(true,"Thinking…");
- post("/assistant/chat",{messages:hist.slice(-20)}).then(function(d){hist.push({role:"assistant",content:d.reply});save();add("assistant",d.reply,function(m){tools(m,d.reply)})}).catch(function(e){hist.pop();fail(e)}).then(function(){lock(false)})}
-function draw(){var p=q.value.trim();if(busy)return;if(!p){st.textContent="Describe the picture first, then press Draw.";return}add("user","Draw: "+p);q.value="";lock(true,"Drawing…");
- post("/assistant/illustrate",{prompt:p}).then(function(d){var src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(d.svg);add("assistant","",function(m){var i=el("img");i.src=src;i.alt="Drawing: "+p;m.insertBefore(i,m.firstChild);tools(m,null,src,"paywave-drawing.svg")})}).catch(fail).then(function(){lock(false)})}
-function photo(){var p=q.value.trim();if(busy)return;if(!p){st.textContent="Describe the image first.";return}add("user","Image: "+p);q.value="";lock(true,"Creating image…");
- post("/assistant/image",{prompt:p}).then(function(d){add("assistant","",function(m){var i=el("img");i.src=d.src;i.alt="Generated image: "+p;m.insertBefore(i,m.firstChild);tools(m,null,d.src,"paywave-image.png")})}).catch(fail).then(function(){lock(false)})}
-$("f").onsubmit=function(e){e.preventDefault();sendChat(q.value)};
-q.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat(q.value)}});
-$("draw").onclick=draw;$("photo").onclick=photo;
-$("clear").onclick=function(){hist=[];save();log.textContent="";hello()};
-function hello(){add("assistant","Hi! I am the Paywave Assistant. Ask me how paying, selling, receipts, disputes or refunds work, or ask me anything else. Type a description and press Draw a picture to get an illustration.")}
-SUGG.forEach(function(s){var b=el("button",null,s);b.type="button";b.onclick=function(){sendChat(s)};$("chips").appendChild(b)});
+function autosize(){q.style.height="auto";q.style.height=Math.min(q.scrollHeight,160)+"px";$("send").classList.toggle("ready",!!q.value.trim())}
+function ai(){return cfg.mode==="ai"}
+
+/* ---------- menus ---------- */
+var menus=[["plus","menu"],["lang","langmenu"]];
+function closeMenus(except){menus.forEach(function(m){if(m[0]===except)return;$(m[1]).hidden=true;$(m[0]).setAttribute("aria-expanded","false")})}
+function toggle(btn,menu){var open=$(menu).hidden;closeMenus(open?btn:null);$(menu).hidden=!open;$(btn).setAttribute("aria-expanded",open?"true":"false");if(open){var f=$(menu).querySelector("button:not(:disabled):not([hidden])");if(f)f.focus()}}
+$("plus").onclick=function(){toggle("plus","menu")};$("lang").onclick=function(){toggle("lang","langmenu")};
+document.addEventListener("click",function(e){if(!e.target.closest(".menuwrap"))closeMenus()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){var was=menus.filter(function(m){return !$(m[1]).hidden})[0];closeMenus();if(was)$(was[0]).focus()}
+ if((e.key==="ArrowDown"||e.key==="ArrowUp")&&e.target.closest&&e.target.closest(".menu")){e.preventDefault();var items=[].slice.call(e.target.closest(".menu").querySelectorAll("button:not(:disabled):not([hidden])")).filter(function(b){return b.offsetParent!==null});var k=items.indexOf(e.target);k=e.key==="ArrowDown"?(k+1)%items.length:(k-1+items.length)%items.length;items[k].focus()}});
+
+/* ---------- language ---------- */
+function drawLang(){var m=$("langmenu");m.textContent="";$("langcode").textContent=lang[1];
+ LANGS.forEach(function(l){var b=el("button","mi",l[2]);b.type="button";b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",l===lang?"true":"false");
+  b.onclick=function(){lang=l;try{localStorage.setItem("paywave-lang",l[0])}catch(e){};drawLang();closeMenus();$("lang").focus();st.textContent="Language: "+l[2]+(l[3]?". Answers will be in "+l[3]+".":".");if(rec)rec.stop()};m.appendChild(b)})}
+drawLang();
+
+/* ---------- voice typing (the browser's speech service; Chrome and Edge) ---------- */
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$("mic").onclick=function(){
+ if(!SR){st.textContent="Voice typing is not supported in this browser. Try Chrome or Edge.";return}
+ if(rec){rec.stop();return}
+ var r=new SR(),base=q.value;r.lang=lang[0];r.interimResults=true;r.continuous=false;
+ r.onresult=function(e){var t="";for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;q.value=(base?base+" ":"")+t;autosize()};
+ r.onerror=function(e){st.textContent=e.error==="not-allowed"||e.error==="service-not-allowed"?"Microphone permission is blocked. Allow it in the address bar and try again.":e.error==="no-speech"?"I did not hear anything.":"Voice typing stopped ("+e.error+")."};
+ r.onend=function(){rec=null;$("mic").classList.remove("on");$("mic").setAttribute("aria-pressed","false");if(!/stopped|blocked|hear/.test(st.textContent))st.textContent=""};
+ try{r.start();rec=r;$("mic").classList.add("on");$("mic").setAttribute("aria-pressed","true");st.textContent="Listening ("+lang[2]+")…"}catch(e){st.textContent="Could not start the microphone."}};
+if(!SR){$("mic").title="Voice typing needs Chrome or Edge"}
+
+/* ---------- chips: attached files, active mode, design system ---------- */
+var MODES={image:["Image generation","Describe the picture"],photo:["Photo-style image","Describe the photo"],video:["Video generation","Describe the video"],verify:["Verify a transaction","Paste a transaction hash (0x…)"]};
+function setMode(m){mode=m;q.maxLength=m==="chat"?4000:(m==="verify"?80:300);q.placeholder=m==="chat"?"Reply":MODES[m][1];drawChips();q.focus()}
+function drawChips(){var a=$("attach");a.textContent="";
+ if(mode!=="chat")a.appendChild(tag(MODES[mode][0],function(){setMode("chat")}));
+ files.forEach(function(f,i){a.appendChild(tag(f.name+(f.cut?" (first part)":""),function(){files.splice(i,1);drawChips()}))});
+ if((mode==="image"||mode==="video"||mode==="photo")&&style[0]!=="paywave")a.appendChild(tag("Style: "+style[1],function(){setStyle(STYLES[0])}));
+ a.hidden=!a.children.length}
+function tag(text,onx){var t=el("span","tag",text),b=el("button",null,"×");b.type="button";b.setAttribute("aria-label","Remove "+text);b.onclick=onx;t.appendChild(b);return t}
+
+/* ---------- + menu items ---------- */
+function sub(btn,list){var open=$(list).hidden;$(list).hidden=!open;$(btn).setAttribute("aria-expanded",open?"true":"false")}
+function setStyle(x){style=x;try{localStorage.setItem("paywave-style",x[0])}catch(e){};$("dsName").textContent=x[1];drawStyles();drawChips()}
+function drawStyles(){var l=$("dsList");l.textContent="";STYLES.forEach(function(x){var b=el("button","mi",x[1]);b.type="button";b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",x===style?"true":"false");b.onclick=function(){setStyle(x);st.textContent="Design system: "+x[1]+". Used for images and videos."};l.appendChild(b)})}
+drawStyles();$("dsName").textContent=style[1];
+$("miDesign").onclick=function(){sub("miDesign","dsList")};
+$("miPlug").onclick=function(){sub("miPlug","plList")};
+$("miFile").onclick=function(){closeMenus();if(!ai()){st.textContent="Files need the AI key on the server (basic mode cannot read them).";return}$("file").click()};
+$("miImage").onclick=function(){closeMenus();if(!cfg.illustrate){st.textContent="Image generation needs an AI key on the server.";return}setMode("image")};
+$("miPhoto").onclick=function(){closeMenus();setMode("photo")};
+$("miVideo").onclick=function(){closeMenus();if(!cfg.illustrate){st.textContent="Video generation needs an AI key on the server.";return}setMode("video")};
+var PLUG=[["Live prices","prices"],["System status","status"],["Trust leaderboard","trust"],["Verify a transaction","verify"]];
+PLUG.forEach(function(p){var b=el("button","mi",p[0]);b.type="button";b.setAttribute("role","menuitem");b.onclick=function(){closeMenus();runPlugin(p[1],p[0])};$("plList").appendChild(b)});
+
+/* ---------- files (text only, trimmed so the message stays inside the server limit) ---------- */
+var EXT=/\.(txt|md|csv|json|js|ts|py|sol|html|css|log|xml|ya?ml|example)$/i,PER=1500,TOTAL=3000;
+$("file").onchange=function(){var list=[].slice.call($("file").files);$("file").value="";
+ list.forEach(function(f){
+  if(files.length>=3){st.textContent="Up to 3 files per message.";return}
+  if(!EXT.test(f.name)){st.textContent=f.name+": only text files are supported (txt, md, csv, json, code). Images and PDFs are not read.";return}
+  if(f.size>200000){st.textContent=f.name+" is larger than 200 KB.";return}
+  var r=new FileReader();r.onload=function(){var t=String(r.result||"");if(t.indexOf("\u0000")>=0){st.textContent=f.name+" does not look like a text file.";return}
+   var used=files.reduce(function(n,x){return n+x.text.length},0),room=Math.max(0,Math.min(PER,TOTAL-used));
+   if(!room){st.textContent="No room left for more file text in one message.";return}
+   files.push({name:f.name,text:t.slice(0,room),cut:t.length>room});drawChips();st.textContent="Attached "+f.name+(t.length>room?" (only the first "+room+" characters are sent).":".")};
+  r.onerror=function(){st.textContent="Could not read "+f.name+"."};r.readAsText(f)})};
+
+/* ---------- guards ---------- */
+function looksLikeKey(t){return /(^|[^0-9a-fA-F])(0x)?[0-9a-fA-F]{64}([^0-9a-fA-F]|$)/.test(t)}
+
+/* ---------- chat ---------- */
+function sendChat(text){if(busy)return;text=text.trim();if(!text&&!files.length)return;
+ if(looksLikeKey(text)){add("error","That contains a 64-character hex value. It could be a private key, so it was not sent. Never share keys or seed phrases. To look at a transaction hash, use + > Plugins > Verify a transaction.");return}
+ var attach=files.map(function(f){return "[File: "+f.name+"]\n"+f.text}).join("\n\n"),content=(attach?attach+"\n\n":"")+text;
+ if(content.length>4000){st.textContent="Too long: shorten your message or use smaller files.";return}
+ var shown=(files.length?files.map(function(f){return "📎 "+f.name}).join("\n")+"\n":"")+text;
+ add("user",shown);hist.push({role:"user",content:content,shown:shown});files=[];setMode("chat");q.value="";autosize();lock(true,"Thinking…");
+ var msgs=hist.slice(-20).map(function(m){return {role:m.role,content:m.content}});
+ if(lang[3])msgs[msgs.length-1].content="(Please answer in "+lang[3]+".) "+msgs[msgs.length-1].content;
+ post("/assistant/chat",{messages:msgs}).then(function(d){hist.push({role:"assistant",content:d.reply});save();add("assistant",d.reply,function(m){tools(m,d.reply)})}).catch(function(e){hist.pop();fail(e)}).then(function(){lock(false)})}
+
+/* ---------- images ---------- */
+function styled(p,motion){return (motion?"Animated loop, 5 seconds, smooth SMIL or CSS motion. ":"")+style[2]+" Subject: "+p}
+function draw(p){add("user","Image: "+p);lock(true,"Drawing…");
+ post("/assistant/illustrate",{prompt:styled(p,false)}).then(function(d){var src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(d.svg);add("assistant","",function(m){var i=el("img");i.src=src;i.alt="Drawing: "+p;i.onload=function(){log.scrollTop=log.scrollHeight};m.insertBefore(i,m.firstChild);tools(m,null,src,"paywave-drawing.svg")})}).catch(fail).then(function(){lock(false)})}
+function photo(p){add("user","Photo-style image: "+p);lock(true,"Creating image…");
+ post("/assistant/image",{prompt:p}).then(function(d){add("assistant","",function(m){var i=el("img");i.src=d.src;i.alt="Generated image: "+p;i.onload=function(){log.scrollTop=log.scrollHeight};m.insertBefore(i,m.firstChild);tools(m,null,d.src,"paywave-image.png")})}).catch(fail).then(function(){lock(false)})}
+
+/* ---------- video: the AI draws a 5-second animation, the browser records it to a WebM file ---------- */
+var VW=800,VH=500,VMS=5000;
+function recordSvg(svg,onTick){return new Promise(function(ok,no){
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){no(new Error("rec-unsupported"));return}
+ var url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg),img=new Image();
+ img.style.cssText="position:fixed;left:-9999px;top:0;width:"+VW+"px;height:"+VH+"px;pointer-events:none";img.alt="";img.setAttribute("aria-hidden","true");
+ img.onerror=function(){img.remove();no(new Error("The animation could not be displayed."))};
+ img.onload=function(){
+  var c=document.createElement("canvas");c.width=VW;c.height=VH;var x=c.getContext("2d"),mt=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].filter(function(t){return MediaRecorder.isTypeSupported(t)})[0];
+  if(!mt){img.remove();no(new Error("rec-unsupported"));return}
+  var rc=new MediaRecorder(c.captureStream(30),{mimeType:mt,videoBitsPerSecond:2500000}),chunks=[],t0=performance.now(),stop=false;
+  rc.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+  rc.onstop=function(){img.remove();var b=new Blob(chunks,{type:"video/webm"});b.size>1000?ok(b):no(new Error("rec-empty"))};
+  (function frame(){var t=performance.now()-t0;x.fillStyle="#ffffff";x.fillRect(0,0,VW,VH);x.drawImage(img,0,0,VW,VH);onTick&&onTick(Math.min(1,t/VMS));
+   if(t>=VMS){if(!stop){stop=true;rc.stop()}return}requestAnimationFrame(frame)})();
+  rc.start(250)};
+ document.body.appendChild(img);img.src=url})}
+function video(p){add("user","Video: "+p);lock(true,"Designing the animation…");var svgText="";
+ post("/assistant/illustrate",{prompt:styled(p,true)}).then(function(d){svgText=d.svg;lock(true,"Recording 5 seconds…");
+  return recordSvg(svgText,function(f){st.textContent="Recording… "+Math.ceil((1-f)*VMS/1000)+" s"}).then(function(blob){
+   var u=URL.createObjectURL(blob),svgUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgText);
+   add("assistant","",function(m){var v=document.createElement("video");v.src=u;v.controls=true;v.loop=true;v.muted=true;v.playsInline=true;v.onloadedmetadata=function(){log.scrollTop=log.scrollHeight};v.setAttribute("aria-label","Generated video: "+p);m.insertBefore(v,m.firstChild);
+    var t=tools(m,null,u,"paywave-video.webm","Download video (WebM)");var a=el("a",null,"Download animation (SVG)");a.href=svgUrl;a.download="paywave-animation.svg";t.appendChild(a);
+    var n=el("p","label","A 5-second silent clip, recorded from an AI-drawn animation. It is not photo-realistic video.");m.appendChild(n)})})},
+  function(e){ // recording is not possible here: still show the animation itself
+   if(!svgText)throw e;var svgUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgText);
+   add("assistant","",function(m){var i=el("img");i.src=svgUrl;i.alt="Animation: "+p;i.onload=function(){log.scrollTop=log.scrollHeight};m.insertBefore(i,m.firstChild);tools(m,null,svgUrl,"paywave-animation.svg","Download animation (SVG)");m.appendChild(el("p","label","This browser cannot record video, so here is the animation itself. Use Chrome, Edge or Firefox to get a WebM file."))})})
+ .catch(fail).then(function(){lock(false)})}
+
+/* ---------- plugins: built-in tools that read this server's own live endpoints (no AI key needed) ---------- */
+function esc(t){return String(t).replace(/\|/g,"\\|").replace(/\n/g," ")}
+function runPlugin(id,label){
+ if(id==="verify"){setMode("verify");st.textContent="Paste a transaction hash and press Send.";return}
+ if(busy)return;add("user","Plugin: "+label);lock(true,"Fetching…");
+ var job=id==="prices"?getJson("/price").then(function(d){return "**Live prices** (tier: "+esc(d.tier)+", "+esc(d.multiplierPct)+"% of base)\n\n| Route | USD per call |\n|---|---|\n"+(d.prices||[]).map(function(p){return "| "+esc(p.path)+" | $"+(p.micro/1e6).toFixed(p.micro<10000?4:3)+" |"}).join("\n")})
+ :id==="status"?getJson("/status.json").then(function(d){return "**System status: "+esc(d.status)+"** on "+esc(d.network||"")+"\n\n| Check | State | Detail |\n|---|---|---|\n"+(d.checks||[]).map(function(c){return "| "+esc(c.name)+" | "+esc(c.state)+" | "+esc(c.detail||"")+" |"}).join("\n")})
+ :getJson("/trust").then(function(d){var r=d.providers||[];return r.length?"**Provider trust** (see the Trust page for how it is computed)\n\n| Provider | Trust | Level |\n|---|---|---|\n"+r.slice(0,10).map(function(x){return "| "+esc(x.name||x.apiId)+" | "+x.trust+" | "+esc(x.level)+" |"}).join("\n"):"No published provider APIs yet."});
+ job.then(function(t){add("assistant",t)}).catch(fail).then(function(){lock(false)})}
+function verifyTx(h){h=h.trim();add("user","Verify transaction: "+h);setMode("chat");q.value="";autosize();
+ if(!/^0x[0-9a-fA-F]{64}$/.test(h)){add("error","That is not a transaction hash. It should be 0x followed by 64 hex characters.");return}
+ lock(true,"Checking the chain…");
+ getJson("/verify-tx/"+h).then(function(d){add("assistant","**"+(d.ok?"Verified: this transaction paid this server's wallet.":"Not verified.")+"**\n\n| Check | Result | Detail |\n|---|---|---|\n"+(d.checks||[]).map(function(c){return "| "+esc(c.name)+" | "+(c.ok?"pass":"fail")+" | "+esc(c.detail||"")+" |"}).join("\n")+(d.amountMicro!=null?"\n\nAmount: $"+(d.amountMicro/1e6).toFixed(6):""))}).catch(fail).then(function(){lock(false)})}
+
+/* ---------- send ---------- */
+function submit(){var t=q.value.trim();
+ if(mode==="chat"){sendChat(t);return}
+ if(busy)return;if(!t){st.textContent="Type a description first.";return}
+ if(mode==="verify"){verifyTx(t);return}
+ if(looksLikeKey(t)){add("error","That contains a 64-character hex value, so it was not sent. Never share private keys.");return}
+ var m=mode;q.value="";autosize();setMode("chat");m==="image"?draw(t):m==="photo"?photo(t):video(t)}
+$("f").onsubmit=function(e){e.preventDefault();submit()};
+q.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}});
+q.addEventListener("input",autosize);
+$("clear").onclick=function(){hist=[];files=[];save();log.textContent="";setMode("chat");hello()};
+function hello(){add("assistant","Hi! I am the Paywave Assistant. Ask me how paying, selling, receipts, disputes or refunds work, or ask me anything else. Use + to add files, make an image or a short video, or open a built-in tool. Use the language button to talk in your language.")}
+SUGG.forEach(function(s){var b=el("button",null,s);b.type="button";b.onclick=function(){q.value=s;submit()};$("chips").appendChild(b)});
 try{hist=JSON.parse(sessionStorage.getItem("paywave-chat")||"[]").filter(function(m){return m&&(m.role==="user"||m.role==="assistant")&&typeof m.content==="string"})}catch(e){hist=[]}
-hello();hist.forEach(function(m){add(m.role,m.content)});
-fetch(API+"/assistant/config").then(function(r){return r.json()}).then(function(c){cfg=c;$("photo").hidden=!c.image;
-  if(c.mode==="basic"){$("off").hidden=false;$("off").textContent=c.note||"Basic mode.";$("draw").disabled=true;$("draw").title="Needs an AI key on the server"}
+hello();hist.forEach(function(m){add(m.role,m.shown||m.content)});
+fetch(API+"/assistant/config").then(function(r){return r.json()}).then(function(c){cfg=c;$("miPhoto").hidden=!c.image;
+ var off=c.mode==="basic";$("imgNote").textContent=off?"needs AI key":"";$("vidNote").textContent=off?"needs AI key":"";
+ $("miImage").disabled=!c.illustrate;$("miVideo").disabled=!c.illustrate;$("miFile").querySelector("small").textContent=off?"needs AI key":"text";
+ if(off){$("off").hidden=false;$("off").textContent=c.note||"Basic mode."}
 }).catch(function(){$("off").hidden=false;$("off").textContent="Cannot reach the server."});
+autosize();
 })();
 </script></body></html>

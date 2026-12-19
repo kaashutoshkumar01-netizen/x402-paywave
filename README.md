@@ -131,3 +131,22 @@ None of the SDK-dependent code could be run here (npm registry blocked); it foll
 - docs/TESTING.md, docs/DEPLOYMENT.md, docs/RAILWAY-CHAIN-PAY.md
 - Theme: use the "Light mode / Dark mode" button at the top of the dashboard.
 - docs/ASSISTANT.md: the AI chatbot (works at once in basic mode; add a free GROQ_API_KEY or GEMINI_API_KEY for full AI)
+
+## Many servers and witness nodes
+Any number of seller servers can share one PostgreSQL database ([docs/MULTI-SERVER.md](docs/MULTI-SERVER.md)). Any number of independent witness nodes can keep verified copies of the ledger, and `npm run verify:anchors` checks it against the blockchain ([docs/DECENTRALIZATION.md](docs/DECENTRALIZATION.md)).
+How many nodes, where they run, which blockchain (EVM), and a PoW/PoS demo: [docs/DECENTRALIZED-NODES.md](docs/DECENTRALIZED-NODES.md) (`npm run minichain`).
+
+
+## Foundry and Ethereum Sepolia
+- `docs/FOUNDRY.md`: anvil, `forge test`, `forge script` deploy, `npm run foundry:up`.
+- `docs/ETHEREUM-SEPOLIA.md`: `NETWORK=eip155:11155111` with a self-hosted facilitator (the public x402.org one does not support this chain).
+
+## Quality, security and monitoring
+- `docs/THREAT-MODEL.md`, `docs/KEY-ROTATION.md`, `docs/SECURITY.md`: who can do what, rotating keys, the controls and tests.
+- `docs/MONITORING.md`: `/status`, `/status.json`, `/health`, webhook alerts.
+- `docs/NICHE.md`, `docs/PILOT-PLAN.md`, `docs/TRUST-COMPARISON.md`: target audience, 7-day classmates pilot, and the measured comparison of ranking methods (synthetic data).
+- `docs/TRUST-AND-PROOF.md`: Sybil-resistant provider trust, signed delivery binding, independent on-chain settlement audit, safe autonomous buyer.
+- `docs/USER-TESTING.md`: run a classmate test, collect feedback at `/feedback.html`, build the numbers with `npm run report:usage`.
+- `npm run e2e`, `npm run foundry:fuzz`, `npm run secrets:scan`, `npm run audit:deps`, `npm run keys:rotate`.
+- `docs/AUTH.md`: Sign in / Sign up / Forgot password pages, `AUTH_GATE`, `EMAIL_VERIFY`, the mail relay, and how accounts are kept safe.
+- `docs/QR-PAYMENTS.md`: scan-and-pay with a QR code (Receive page, pay page, settings, limits).

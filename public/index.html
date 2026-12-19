@@ -7,26 +7,28 @@
   <meta name="description" content="Pay per request for any API with stablecoins. No accounts, no API keys, no subscriptions." />
   <link rel="manifest" href="manifest.webmanifest" /><meta name="theme-color" content="#0b1220" /><link rel="icon" href="icon-192.png" />
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="dashboard.css" />
+  <link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="auth.css" />
 </head>
 <body class="shell" data-mode="home">
   <header class="mtop">
     <a class="brand" href="#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
-    <nav class="mnav" aria-label="Main"><a href="#/dashboard" data-route="dashboard">Dashboard</a><a href="#/app" data-route="app">Pay</a><a href="#/marketplace" data-route="marketplace">Marketplace</a><a href="#/receipts" data-route="receipts">Receipts &amp; Proof</a><a href="#/docs" data-route="docs">Docs</a><a href="#/assistant" data-route="assistant">Assistant</a></nav>
+    <nav class="mnav" aria-label="Main"><a href="#/dashboard" data-route="dashboard">Dashboard</a><a href="#/app" data-route="app">Pay</a><a href="#/receive" data-route="receive">Receive</a><a href="#/marketplace" data-route="marketplace">Marketplace</a><a href="#/receipts" data-route="receipts">Receipts &amp; Proof</a><a href="#/docs" data-route="docs">Docs</a><a href="#/assistant" data-route="assistant">Assistant</a></nav>
+    <div class="acct" data-acct></div>
     <a class="btn primary" href="#/dashboard">Launch Dashboard <i data-ic="next"></i></a>
   </header>
   <div class="appwrap">
     <aside class="side" id="side" aria-label="Sections">
       <a class="brand" href="#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
-      <h3>Main</h3><nav aria-label="Main"><a href="#/dashboard" data-route="dashboard"><i data-ic="dashboard"></i>Dashboard</a><a href="#/app" data-route="app"><i data-ic="terminal"></i>Pay</a><a href="#/marketplace" data-route="marketplace"><i data-ic="store"></i>Marketplace</a><a href="#/receipts" data-route="receipts"><i data-ic="receipt"></i>Receipts &amp; Proof</a><a href="#/docs" data-route="docs"><i data-ic="code"></i>Docs</a><a href="#/assistant" data-route="assistant"><i data-ic="chat"></i>Assistant</a></nav><h3>More</h3><nav aria-label="More"><a href="#/how" data-route="how"><i data-ic="book"></i>How it works</a><a href="#/provider" data-route="provider"><i data-ic="users"></i>Provider</a><a href="#/disputes" data-route="disputes"><i data-ic="scale"></i>Disputes &amp; refunds</a><a href="#/blockchain" data-route="blockchain"><i data-ic="chain"></i>Security</a></nav><div class="state"><b><span class="pill-dot" id="stDot"></span><span id="stText">Checking…</span></b><span id="stNet">Hardhat (31338)</span></div>
+      <h3>Main</h3><nav aria-label="Main"><a href="#/dashboard" data-route="dashboard"><i data-ic="dashboard"></i>Dashboard</a><a href="#/app" data-route="app"><i data-ic="terminal"></i>Pay</a><a href="#/receive" data-route="receive"><i data-ic="receipt"></i>Receive (QR)</a><a href="#/marketplace" data-route="marketplace"><i data-ic="store"></i>Marketplace</a><a href="#/receipts" data-route="receipts"><i data-ic="receipt"></i>Receipts &amp; Proof</a><a href="#/docs" data-route="docs"><i data-ic="code"></i>Docs</a><a href="#/assistant" data-route="assistant"><i data-ic="chat"></i>Assistant</a></nav><h3>More</h3><nav aria-label="More"><a href="#/how" data-route="how"><i data-ic="book"></i>How it works</a><a href="#/provider" data-route="provider"><i data-ic="users"></i>Provider</a><a href="#/disputes" data-route="disputes"><i data-ic="scale"></i>Disputes &amp; refunds</a><a href="#/blockchain" data-route="blockchain"><i data-ic="chain"></i>Security</a></nav><div class="state"><b><span class="pill-dot" id="stDot"></span><span id="stText">Checking…</span></b><span id="stNet">Hardhat (31338)</span></div>
     </aside>
     <div class="main">
       <div class="apptop">
         <button class="menubtn" id="menuBtn" aria-label="Open menu" aria-controls="side"><i data-ic="menu"></i></button>
         <b id="ptitle">Dashboard</b><span class="sp"></span>
         <button class="themebtn" id="themeBtn" type="button">Light mode</button>
-        <span class="chip net" id="chipNet">Hardhat 31338</span>
+        <span class="chip net" id="chipNet" hidden>Hardhat 31338</span>
         <span class="chip"><span class="pill-dot" id="chipDot"></span><span id="chipText">…</span></span>
+        <div class="acct" data-acct></div>
       </div>
       <iframe id="view" title="Paywave page" src="about:blank"></iframe>
     </div>
@@ -35,9 +37,10 @@
   <noscript><p style="padding:1rem">Turn on JavaScript, or open <a href="home.html">home.html</a>.</p></noscript>
   <script src="config.js"></script>
   <script src="icons.js"></script>
+  <script src="auth.js"></script>
   <script>
   (function(){
-    var LABEL={'home': 'Home', 'dashboard': 'Dashboard', 'how': 'How it works', 'docs': 'Docs', 'receipts': 'Receipts & Proof', 'marketplace': 'Marketplace', 'provider': 'Provider', 'disputes': 'Disputes & refunds', 'app': 'Pay', 'blockchain': 'Security', 'spec': 'Spec & sources', 'tasks': 'Tasks', 'assistant': 'Assistant'};
+    var LABEL={'receive': 'Receive (QR)', 'home': 'Home', 'dashboard': 'Dashboard', 'how': 'How it works', 'docs': 'Docs', 'receipts': 'Receipts & Proof', 'marketplace': 'Marketplace', 'provider': 'Provider', 'disputes': 'Disputes & refunds', 'app': 'Pay', 'blockchain': 'Security', 'spec': 'Spec & sources', 'tasks': 'Tasks', 'assistant': 'Assistant'};
     var FILE={};
     var frame=document.getElementById("view"),cur="",curSub="";
     function parse(){var h=location.hash.replace(/^#\/?/,"").split("/"),r=h[0]||"home";if(!LABEL[r])r="home";return {r:r,sub:h.slice(1).join("/")};}
@@ -66,8 +69,8 @@
         var ns=s.localNetworkStatus,ready=!!(ns&&ns.connected&&ns.fresh&&ns.chainId===31338);
         var net=localHost
           ? (ready?"Hardhat (31338) · connected":"Hardhat (31338) · local runtime")
-          : "Railway demo ledger · simulated transfers";
-        document.getElementById("chipNet").textContent=localHost?"Hardhat 31338":"Railway Demo";
+          : "";
+        var cn=document.getElementById("chipNet");cn.textContent=localHost?"Hardhat 31338":"";cn.hidden=!localHost;
         set(true,"Online",net);
       }).catch(function(){set(false,"Offline","Seller not reachable");});
     }

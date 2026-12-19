@@ -34,3 +34,6 @@ CREATE TABLE IF NOT EXISTS disputes (id bigserial PRIMARY KEY, payment_id bigint
 CREATE INDEX IF NOT EXISTS payments_buyer_idx ON payments (buyer); CREATE INDEX IF NOT EXISTS payments_api_id_paid_at_idx ON payments (api_id, paid_at); CREATE INDEX IF NOT EXISTS apis_status_idx ON apis (status);
 INSERT INTO api_categories VALUES ('ai','AI & Machine Learning',false),('finance','Finance & Business',true),('data','Data & Analytics',false),('maps','Maps & Location',false),('weather','Weather & Environment',false),('developer','Developer Tools',false),('media','Media Processing',false),('research','Research & Education',false),('healthcare','Healthcare & Medical Data',true),('iot','IoT & Industrial',false),('communication','Communication & Notifications',false),('cloud','Cloud Computing',false),('automation','Automation & Productivity',false)
 ON CONFLICT (id) DO NOTHING;
+
+-- Several servers on one database (src/cluster.ts also creates this with CREATE TABLE IF NOT EXISTS, so running it by hand is optional).
+CREATE TABLE IF NOT EXISTS cluster_locks (name text PRIMARY KEY, holder text NOT NULL, expires_at timestamptz NOT NULL);

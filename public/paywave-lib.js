@@ -44,13 +44,13 @@
     var w = s.walletNet;
     if (w && Number(w.chainId)) {
       var wid = Number(w.chainId), wl = !!w.local;
-      return { id: wid, hex: "0x" + wid.toString(16), local: wl, name: wl ? "Hardhat " + wid : (w.network || "Chain " + wid), rpc: w.rpcUrl || (wid === 84532 ? "https://sepolia.base.org" : ""), explorer: w.explorer || "", usdc: w.usdcAddress || s.usdcAddress || null };
+      return { id: wid, hex: "0x" + wid.toString(16), local: wl, name: wl ? "Hardhat " + wid : (w.network || "Chain " + wid), rpc: w.rpcUrl || (wid === 84532 ? "https://sepolia.base.org" : wid === 11155111 ? "https://ethereum-sepolia-rpc.publicnode.com" : ""), explorer: w.explorer || "", usdc: w.usdcAddress || s.usdcAddress || null };
     }
     var id = Number(s.chainId) || 84532, local = !!s.networkLocal;
     return {
       id: id, hex: "0x" + id.toString(16), local: local,
-      name: local ? "Hardhat " + id : (s.network || (id === 84532 ? "Base Sepolia" : "Chain " + id)),
-      rpc: s.rpcUrl || (id === 84532 ? "https://sepolia.base.org" : ""),
+      name: local ? "Hardhat " + id : (s.network || (id === 84532 ? "Base Sepolia" : id === 11155111 ? "Ethereum Sepolia" : "Chain " + id)),
+      rpc: s.rpcUrl || (id === 84532 ? "https://sepolia.base.org" : id === 11155111 ? "https://ethereum-sepolia-rpc.publicnode.com" : ""),
       explorer: s.explorer || "", usdc: s.usdcAddress || null
     };
   }

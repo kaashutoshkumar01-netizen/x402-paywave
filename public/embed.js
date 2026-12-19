@@ -3,7 +3,7 @@
 // and sends link clicks to the shell, so the browser Back button walks through the sections.
 (function () {
   var FILE = { requests: "ubuntu-requests" };
-  var ROUTES = ["home", "dashboard", "how", "docs", "marketplace", "receipts", "blockchain", "spec", "tasks", "provider", "disputes", "app", "requests"];
+  var ROUTES = ["home", "dashboard", "how", "docs", "marketplace", "receipts", "blockchain", "spec", "tasks", "provider", "disputes", "app", "requests", "receive"];
   var name = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "");
   var route = name === "ubuntu-requests" ? "requests" : name;
   if (name === "index" || name === "") return;

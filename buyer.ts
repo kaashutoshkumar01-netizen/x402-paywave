@@ -2,6 +2,8 @@ import "dotenv/config";
 import fs from "node:fs";
 import { SpendingGuard } from "./src/guard.ts";
 import { createPayer, settlementOf } from "./src/payclient.ts";
+import { policyFromEnv, AttemptTracker } from "./src/agent-guard.ts";
+import { decodeBinding, verifyBinding } from "./src/binding.ts";
 import { formatUsd, parseUsd } from "./src/pricing.ts";
 import { friendlyPayError } from "./src/x402errors.ts";
 import { txUrl } from "./src/networks.ts";
@@ -36,7 +38,16 @@ const guard = new SpendingGuard(
   parseUsd(process.env.DAILY_BUDGET_USD ?? "0.10")
 );
 
-const { signer, httpClient, fetchWithPayment } = createPayer(network === "base" ? (key as `0x${string}`) : undefined, guard, process.env.MAX_PER_CALL_USD ?? "0.02", extra);
+// Agent safety (src/agent-guard.ts): the 402 challenge is checked against your allow-lists BEFORE anything is signed, and a payment
+// that was signed but got no answer is never repeated automatically.
+const tracker = new AttemptTracker();
+let signedNow = false;
+const { signer, httpClient, fetchWithPayment } = createPayer(network === "base" ? (key as `0x${string}`) : undefined, guard, process.env.MAX_PER_CALL_USD ?? "0.02", extra,
+  { policy: policyFromEnv(process.env, process.env.MAX_PER_CALL_USD ?? "0.02"), onSigned: () => { signedNow = true; } });
+const ATTEMPTS_FILE = "my-attempts.json";
+// The seller's public delivery key (free endpoint). Used to check the signed delivery binding. Missing key = we say so, never silently pass.
+let sellerPubKey: string | null = null;
+try { const k: any = await (await fetch(`${base}/tasks/pubkey`, { signal: AbortSignal.timeout(4000) })).json(); sellerPubKey = typeof k?.publicKeyPem === "string" ? k.publicKeyPem : typeof k?.publicKey === "string" ? k.publicKey : null; } catch { /* no key: binding is stored but not verified */ }
 
 console.log(`Buyer wallet (${network}): ${signer?.address ?? solAddress}`);
 
@@ -57,13 +68,24 @@ for (let i = 1; i <= times; i++) {
   }
 
   // 3. Pay and fetch.
+  const attemptKey = `GET ${base}${route}`;
+  const began = tracker.begin(attemptKey);
+  if (!began.ok) { console.log(`#${i}  SKIPPED ${route}: ${began.reason}`); continue; }
+  signedNow = false;
   let res: Response;
   try {
     res = await fetchWithPayment(`${base}${route}`);
   } catch (e) {
-    console.log(`#${i}  NOT PAID: ${friendlyPayError(e)}`);
+    if (signedNow) { // signed, but no usable answer: do NOT pay again. Record it so a human can check the chain.
+      tracker.lost(attemptKey);
+      let list: unknown[] = []; try { list = JSON.parse(fs.readFileSync(ATTEMPTS_FILE, "utf8")); } catch { /* first */ }
+      list.push({ time: new Date().toISOString(), route, state: "unknown", note: "payment was signed but no answer arrived; check the chain before paying again" });
+      fs.writeFileSync(ATTEMPTS_FILE, JSON.stringify(list, null, 2));
+      console.log(`#${i}  UNKNOWN: a payment was signed but no answer arrived. It will NOT be repeated automatically. See ${ATTEMPTS_FILE} and check the chain.`);
+    } else console.log(`#${i}  NOT PAID: ${friendlyPayError(e)}`);
     continue;
   }
+  tracker.complete(attemptKey);
   const text = await res.clone().text();
   const settlement = await settlementOf(httpClient, res); // status + on-chain transfer hash from the facilitator
   let body: unknown = text;
@@ -76,7 +98,16 @@ for (let i = 1; i <= times; i++) {
     if (commitment && nonce) {
       let saved: unknown[] = [];
       try { saved = JSON.parse(fs.readFileSync("my-receipts.json", "utf8")); } catch { /* first receipt */ }
-      saved.push({ time: new Date().toISOString(), route, commitment, nonce, body: text, settlementTx: settlement.transaction, payer: settlement.payer });
+      const bindingHeader = res.headers.get("x-paywave-binding");
+      saved.push({ time: new Date().toISOString(), route, commitment, nonce, body: text, settlementTx: settlement.transaction, payer: settlement.payer, binding: bindingHeader ?? undefined });
+      if (bindingHeader) { // does the seller's signature tie THIS request, THIS answer and THIS payment together?
+        const sb = decodeBinding(bindingHeader);
+        if (!sb || !sellerPubKey) console.log("     binding: received, but could not be verified (no seller public key)");
+        else {
+          const v = verifyBinding(sb, sellerPubKey, { method: "GET", pathAndQuery: route, body: text, buyer: signer?.address, maxAmountMicro: price, commitment: commitment });
+          console.log(`     binding: ${v.ok ? "OK (request, answer and payment are tied together)" : "FAILED " + v.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
+        }
+      }
       fs.writeFileSync("my-receipts.json", JSON.stringify(saved, null, 2));
     }
   }

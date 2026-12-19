@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave for students</title><script src="embed.js"></script><script src="theme.js"></script>
+<link rel="stylesheet" href="dashboard.css" />
+<style>table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--border)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.8rem}.grid>div{border:1px solid var(--border);border-radius:10px;padding:.8rem}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Paywave for student developers and their AI agents</h1><p>Pay only for the API calls you make, in tiny amounts, with a spending cap you set and a way to dispute a bad answer. No subscription, no card.</p></div></div>
+<main class="page">
+<section class="card"><h2>What a call costs</h2>
+<p class="label">Prices are live from this server. Rupee values are approximate: they use the rate in the box, which you can change. This is a test network with test money, so nothing here costs real rupees.</p>
+<p><label>Rupees per US dollar <input id="rate" type="number" min="1" step="0.5" style="width:6rem" /></label></p>
+<table><thead><tr><th>API</th><th class="n">USD</th><th class="n">approx. INR</th></tr></thead><tbody id="rows"><tr><td colspan="3">Loading...</td></tr></tbody></table>
+<p class="label" id="note"></p></section>
+<section class="card"><h2>Why this suits students</h2><div class="grid">
+<div><b>No card, no KYC</b><p>You need a wallet and test USDC. A subscription needs a card; a few paise per call does not justify one.</p></div>
+<div><b>You set the cap</b><p>Your agent checks every payment request before it signs: maximum per call, daily budget, allowed network and recipient. See <code>MAX_PER_CALL_USD</code>, <code>DAILY_BUDGET_USD</code> and <code>AGENT_ALLOWED_*</code> in <code>.env</code>.</p></div>
+<div><b>No double charge</b><p>If a payment was signed but no answer came back, your agent stops and records it instead of paying again.</p></div>
+<div><b>Proof of what you bought</b><p>Each paid answer carries a signed binding of your wallet, the request, the exact answer and your payment.</p></div>
+<div><b>A way to dispute</b><p>If an answer is wrong, file a dispute. The provider can respond, then an admin decides. Refunds are decided by a person; they are not automatic.</p></div>
+<div><b>Providers earn trust slowly</b><p>See the <a href="trust.html">trust page</a>. New providers are marked "new" until they have real, aged buyers.</p></div></div></section>
+<section class="card"><h2>Try it in 5 minutes</h2><ol>
+<li>Open <a href="marketplace.html">the marketplace</a> and pick an API.</li>
+<li>Use "Pay Now" with a test wallet, or run your agent with <code>npm run buyer</code>.</li>
+<li>Open <a href="receipts.html">your receipts</a>, then <a href="feedback.html">tell us how it went</a>.</li></ol>
+<p class="label">Only throwaway test wallets with test tokens. Never put a seed phrase or a wallet that holds real money anywhere in this project.</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,"");
+var rate=Number(window.PAYWAVE_INR_PER_USD)||85; // approximate; edit here or type a different value in the box
+var $=function(i){return document.getElementById(i)};var prices=[];
+function el(t,p){var e=document.createElement(t);for(var x in p||{})e[x]=p[x];return e}
+function draw(){
+  var r=Number($("rate").value)||rate, b=$("rows");b.textContent="";
+  prices.forEach(function(p){var usd=p.micro/1e6,tr=el("tr");
+    tr.append(el("td",{textContent:p.path}),el("td",{className:"n",textContent:"$"+usd.toFixed(usd<0.01?4:3)}),el("td",{className:"n",textContent:"₹"+(usd*r).toFixed(usd*r<1?3:2)}));b.append(tr)});
+  if(!prices.length)b.append(el("tr",{},[]));
+}
+$("rate").value=rate;$("rate").addEventListener("input",draw);
+fetch(API+"/price",{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){
+  prices=d.prices||[];draw();$("note").textContent=prices.length?"Current price tier: "+d.tier+" ("+d.multiplierPct+"% of base). Prices can change with load.":"";
+}).catch(function(){$("rows").textContent="";var tr=el("tr"),td=el("td",{textContent:"Prices are not available on this server."});td.colSpan=3;tr.append(td);$("rows").append(tr)});
+})();
+</script><script src="icons.js"></script>
+</body></html>

@@ -32,6 +32,11 @@ export class Ledger {
     return l;
   }
   dump(): string { return JSON.stringify({ blocks: this.blocks, pending: this.pending, nextId: this.nextId }); }
+  // Replace this object's contents with a saved copy (used when another server changed the shared ledger). Keeps the same object, so references stay valid.
+  adopt(raw: string): void {
+    const d = JSON.parse(raw) as { blocks: Block[]; pending: Entry[]; nextId: number };
+    this.blocks = d.blocks ?? []; this.pending = d.pending ?? []; this.nextId = d.nextId ?? 0;
+  }
 
   add(e: Omit<Entry, "id">): Entry {
     const entry = { id: this.nextId++, ...e };

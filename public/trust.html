@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paywave Trust</title><script src="embed.js"></script><script src="theme.js"></script>
+<link rel="stylesheet" href="dashboard.css" />
+<style>.pill{display:inline-block;padding:.15rem .6rem;border-radius:999px;font-weight:600;font-size:.85rem}.l-established{background:#1f9d5533;color:#1f9d55}.l-building{background:#e0a80033;color:#b07d00}.l-new{background:#8884}.l-flagged{background:#d9363e33;color:#d9363e}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--border);vertical-align:top}
+.bar{height:8px;border-radius:4px;background:#8883;min-width:90px;overflow:hidden}.bar>i{display:block;height:100%;background:#1f9d55}
+ul.why{margin:.2rem 0 0;padding-left:1.1rem;font-size:.85rem}</style></head>
+<body><div class="pagehead"><div class="titles"><a class="back" href="dashboard.html"><i data-ic="back"></i>Back to Dashboard</a><h1>Provider trust</h1><p>Which provider APIs have earned trust? Built from real, paid, delivered calls, not from star ratings.</p></div></div>
+<main class="page">
+<section class="card"><h2>How the score works</h2>
+<p>Counting calls or volume is easy to fake: anyone can create thousands of wallets and pay a tiny amount. So Paywave only counts a payment as strong evidence when it comes from a wallet that is <b>old enough</b>, has <b>spent real money</b>, and has <b>paid more than one independent provider</b>. Fresh wallets share a small capped pool. Self-payments and back-and-forth payments between providers are ignored. An approved refund counts strongly against a provider; a rejected dispute never does. There is no reputation spreading from provider to provider, so one fake cluster cannot lift another.</p>
+<p class="label">This makes manipulation cost real money and time. It does not make it impossible. Scores are computed from Paywave's own payment log, disputes and health checks.</p></section>
+<section class="card"><h2>Leaderboard</h2><table><thead><tr><th>Provider</th><th>Trust</th><th>Level</th><th>Evidence</th><th>Why</th></tr></thead><tbody id="rows"><tr><td colspan="5">Loading...</td></tr></tbody></table></section>
+<section class="card"><h2>Disputes and refunds</h2><p id="dsp" class="label">Loading...</p><p class="label">A new honest provider is shown at the bottom of this list until it has enough proven buyers. Look at the level column ("new" means not enough evidence yet, not "bad").</p></section>
+<section class="card"><h2>Settlements re-checked on-chain</h2><p id="aud" class="label">Loading...</p></section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+var API=(window.PAYWAVE_API||"").replace(/\/$/,"");
+function $(i){return document.getElementById(i)}
+function el(t,p,k){var e=document.createElement(t);for(var x in p||{})e[x]=p[x];(k||[]).forEach(function(c){e.append(c)});return e}
+function row(p){
+  var why=el("ul",{className:"why"},(p.explanation||[]).map(function(t){return el("li",{textContent:t})}));
+  var bar=el("div",{className:"bar"},[el("i",{})]);bar.firstChild.style.width=Math.max(0,Math.min(100,p.trust))+"%";
+  return el("tr",{},[el("td",{textContent:p.name}),el("td",{},[el("b",{textContent:String(p.trust)}),bar]),el("td",{},[el("span",{className:"pill l-"+p.level,textContent:p.level})]),
+    el("td",{textContent:p.provenBuyers+" proven / "+p.unprovenBuyers+" unproven buyers; "+p.repeatBuyers+" repeat"}),el("td",{},[why])]);
+}
+fetch(API+"/trust",{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){
+  var x=d.disputes||{total:0,approved:0,rejected:0,pending:0};$("dsp").textContent=x.total+" filed: "+x.approved+" refunds approved, "+x.rejected+" rejected, "+x.pending+" open. A rejected dispute never lowers a provider's score; an approved refund does.";
+  var b=$("rows");b.textContent="";
+  if(!d.providers.length)b.append(el("tr",{},[el("td",{colspan:5,textContent:"No published provider APIs yet."})]));
+  d.providers.forEach(function(p){b.append(row(p))});
+}).catch(function(){$("rows").textContent="";$("rows").append(el("tr",{},[el("td",{colspan:5,textContent:"Trust data is not available on this server."})]))});
+fetch(API+"/settlements/verification",{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){
+  $("aud").textContent=d.health.detail+" (verified "+d.summary.verified+", mismatched "+d.summary.mismatch+", reverted "+d.summary.reverted+", not mined yet "+d.summary.not_found+").";
+}).catch(function(){$("aud").textContent="Not available on this server."});
+})();
+</script><script src="icons.js"></script>
+</body></html>

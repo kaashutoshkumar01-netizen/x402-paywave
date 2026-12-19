@@ -13,6 +13,7 @@ export type NetworkConfig = {
   defaultFacilitator: string | null; // null = you must provide one
   rpcDefault: string;
   local?: boolean; // a private chain (Hardhat/anvil): no explorer, USDC is a MockUSDC with EIP-3009
+  customAsset?: boolean; // the x402 SDK has no default token for this chain: the price is sent as {amount, asset, extra} (like a private chain)
 };
 
 export const NETWORKS: Record<NetworkId, NetworkConfig> = {
@@ -20,6 +21,12 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     id: "eip155:84532", name: "Base Sepolia", chainId: 84532, production: false,
     usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", // docs.x402.org Networks & Token Support
     explorer: "https://sepolia.basescan.org", defaultFacilitator: "https://x402.org/facilitator", rpcDefault: "https://sepolia.base.org",
+  },
+  // Ethereum Sepolia: the public x402.org facilitator does NOT support it, so FACILITATOR_URL (a self-hosted `npm run facilitator`) is required.
+  "eip155:11155111": {
+    id: "eip155:11155111", name: "Ethereum Sepolia", chainId: 11155111, production: false,
+    usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", // Circle test USDC on Ethereum Sepolia (developers.circle.com/stablecoins/usdc-contract-addresses)
+    explorer: "https://sepolia.etherscan.io", defaultFacilitator: "http://127.0.0.1:4022", rpcDefault: "https://ethereum-sepolia-rpc.publicnode.com", customAsset: true,
   },
   "eip155:8453": {
     id: "eip155:8453", name: "Base Mainnet", chainId: 8453, production: true,

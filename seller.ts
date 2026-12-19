@@ -17,18 +17,22 @@ import { escrowHolder, SERVICES, BASE_SERVICES, CATEGORIES, signer as deliverySi
 import { registerTaskRoutes } from "./src/tasks-routes.ts";
 import { makeEscrowChain } from "./src/escrow.ts";
 import { resolveNetwork, resolveSolana, isSolSignature, txUrl, addressUrl } from "./src/networks.ts";
-import { Registry, challengeUrl, walletProofMessage, type RegisteredApi } from "./src/providers.ts";
-import { can, makeSession, newToken, readSession, type Session } from "./src/auth.ts";
+import { RESET_TTL_MS, Registry, challengeUrl, walletProofMessage, type RegisteredApi } from "./src/providers.ts";
+import { can, makeSession, newToken, readSession, SESSION_TTL_MS, type Session } from "./src/auth.ts";
+import { resetDoneMailText, resetLinkPath, resetMailText, resetOrigin } from "./src/auth-reset.ts";
+import { loginUrl, needsLogin } from "./src/auth-gate.ts";
+import { Invoices, InvoiceError, type Invoice, type Verify } from "./src/invoices.ts";
 import { allowedContentType, safeGet, safeQuery, type Deps } from "./src/gateway.ts";
 import { checkTransfer, checkSolanaTransfer, type Receipt } from "./src/verifytx.ts";
 import { countRecent, formatUsd, netAfterFee, parseUsd, priceFor, tierFor, TierCache, type Tier } from "./src/pricing.ts";
 import { makeCommitment } from "./src/commit.ts";
-import { payerFromHeader, readReceipts, receiptCount, receiptsEnabled, recordReceipt } from "./src/receipts.ts";
+import { payerFromHeader, readReceipts, receiptCount, receiptsEnabled, recordReceipt, sendReceipt } from "./src/receipts.ts";
 import { EventHub } from "./src/events.ts";
 import { leaderboard, perMinute } from "./src/leaderboard.ts";
 import { verifyCommitment } from "./src/commit.ts";
 import { friendlyError } from "./src/errors.ts";
-import { Ledger } from "./src/ledger.ts";
+import { Ledger, type Block } from "./src/ledger.ts";
+import { Cluster, SyncedDoc } from "./src/cluster.ts";
 import { RefundBook, refundMessage } from "./src/refunds.ts";
 import { recoverMessageAddress } from "viem";
 import { SettlementLog, parseBlocklist, settlementFromHook } from "./src/settlements.ts";
@@ -36,15 +40,20 @@ import { makeLimiters } from "./src/limiter.ts";
 import { PgStore } from "./src/store.ts";
 import { reconcile } from "./src/reconcile.ts";
 import { alerts, renderMetrics, type Snapshot } from "./src/metrics.ts";
+import { overall, timed, RequestStats, AlertNotifier, webhookSender, type Check } from "./src/status.ts";
+import { validateFeedback, addFeedback, summarizeFeedback, type FeedbackItem } from "./src/feedback.ts";
 import { sendMail } from "./src/mailer.ts";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { resolveExtraEvm, rpcFor, readTokenDomain, facilitatorSupports, tokenFor, EXTRA_EVM } from "./src/evm-networks.ts";
 import { DisputeBook, disputeMessage } from "./src/disputes.ts";
-import { ChainPay, ChainPayError, makeRpcChain, checkChainAllowed, type ChainPayment, type ChainIO } from "./src/chain-pay.ts";
-import { Invoices, InvoiceError, INVOICE_LIMITS } from "./src/invoices.ts";
+import { computeTrust, rank as rankTrust, disputeStats, type PaymentRec as TrustPayment } from "./src/provider-trust.ts";
+import { makeBinding, encodeBinding } from "./src/binding.ts";
+import { Auditor, routePath as auditRoutePath, type AuditDeps } from "./src/onchain-audit.ts";
+import { makeRpc, fetchReceipt } from "./src/rpc-receipt.ts";
+import { ChainPay, ChainPayError, makeRpcChain, checkChainAllowed, PUBLIC_TESTNET_CHAIN_IDS, type ChainPayment } from "./src/chain-pay.ts";
 import { recordChainPayment, backfillChainPayments, chainReceipt, findByCommitment } from "./src/chain-ledger.ts";
 import { reconcileEarnings } from "./src/earnings.ts";
-import { Assistant, AssistantError } from "./src/assistant.ts";
+import { Assistant, AssistantError, type ProviderCfg } from "./src/assistant.ts";
 
 // ---------- Config ----------
 const PORT = Number(process.env.PORT ?? 4021);
@@ -66,6 +75,8 @@ const PRODUCTION = process.env.NODE_ENV === "production";
 // DATABASE_URL -> PostgreSQL (payments, transactions, registry and ledger documents survive redeploys).
 // REDIS_URL    -> shared rate limits. Without them the server uses JSON files and in-memory limits.
 let store: PgStore | null = null;
+// Several servers on one PostgreSQL: a shared lock, a leader for background jobs, and shared documents (docs/MULTI-SERVER.md). CLUSTER=off turns it off.
+let cluster: Cluster | null = null;
 if (process.env.DATABASE_URL) {
   const pg = (await import("pg")) as any;
   const Pool = pg.Pool ?? pg.default.Pool;
@@ -86,8 +97,17 @@ if (process.env.DATABASE_URL) {
   }
   store = new PgStore(pool);
   console.log("PostgreSQL: connected");
+  if ((process.env.CLUSTER ?? "on") !== "off") {
+    cluster = new Cluster(pool, { lockTtlMs: Number(process.env.CLUSTER_LOCK_TTL_MS ?? 15_000) });
+    await cluster.init();
+    await cluster.heartbeat();
+    cluster.startLeaderLoop();
+    console.log(`Cluster: node ${cluster.nodeId} (${cluster.isLeader ? "leader" : "follower"}). Several servers can share this database.`);
+  }
 }
 const dbErr = (what: string) => (e: unknown) => console.error(`[db] ${what}: ${(e as Error).message}`);
+// Background jobs (sealing, reconcile, health checks) run on ONE server: the leader. Without a cluster this server always runs them.
+const runsJobs = () => !cluster || cluster.isLeader;
 const { make: makeLimiter } = makeLimiters(process.env.REDIS_URL);
 if (process.env.REDIS_URL) console.log("Redis: rate limits shared");
 const startedAt = Date.now();
@@ -157,12 +177,13 @@ const jsonRpc = (url: string) => async (method: string, params: unknown[]) => {
 };
 // Private chain (NETWORK=eip155:<LOCAL_CHAIN_ID>): the SDK has no default token there, so the price is sent as {amount, asset, extra}.
 let localDomain: { name: string; version: string } | null = null;
-if (net.local && !DEMO_MODE) {
-  const d = await readTokenDomain(jsonRpc(net.local ? (process.env.LOCAL_RPC || process.env.RPC_URL || net.rpcDefault) : (process.env.RPC_URL || net.rpcDefault)), net.usdc); // stops startup if the node or MockUSDC address is wrong
+const customAsset = Boolean(net.local || net.customAsset); // private chain or Ethereum Sepolia: price sent as {amount, asset, extra}
+if (customAsset && !DEMO_MODE) {
+  const d = await readTokenDomain(jsonRpc(process.env.RPC_URL || net.rpcDefault), net.usdc); // stops startup if the node or MockUSDC address is wrong
   localDomain = { name: d.name, version: d.version };
-  console.log(`PRIVATE CHAIN ${NETWORK}: token ${net.usdc} ("${d.name}" v${d.version}), facilitator ${facilitatorUrl}. Test money only.`);
+  console.log(`${net.local ? "PRIVATE CHAIN" : "TESTNET"} ${NETWORK}: token ${net.usdc} ("${d.name}" v${d.version}), facilitator ${facilitatorUrl}. Test money only.`);
 }
-const primaryPrice = (micro: number) => (net.local ? { amount: String(micro), asset: USDC, extra: localDomain! } : formatUsd(micro));
+const primaryPrice = (micro: number) => (customAsset ? { amount: String(micro), asset: USDC, extra: localDomain! } : formatUsd(micro));
 const extraNets = resolveExtraEvm(process.env);
 const extraDomain = new Map<string, { name: string; version: string }>();
 for (const n of extraNets) {
@@ -221,6 +242,8 @@ if (process.env.BAZAAR === "on") {
 
 // ---- Lifecycle hooks (docs.x402.org/advanced-concepts/lifecycle-hooks) ----
 const settlements = new SettlementLog();
+const settlementsDoc = cluster && store ? new SyncedDoc(cluster, store, "settlements", settlements, (l, raw) => l.adopt(raw), (l) => l.dump()) : null;
+async function settlementsMutate<R>(fn: (l: SettlementLog) => R | Promise<R>): Promise<R> { return settlementsDoc ? settlementsDoc.mutate(fn) : fn(settlements); }
 
 // ---------- Audit ledger (hash-chained blocks + Merkle roots) ----------
 // Every paid call becomes an entry; entries are sealed into blocks (every SEAL_EVERY entries or SEAL_SECONDS).
@@ -231,14 +254,41 @@ const SEAL_SECONDS = Number(process.env.SEAL_SECONDS ?? 30);
 const ANCHOR = (process.env.ANCHOR_BLOCKS ?? "off") === "on";
 const ledger = Ledger.load((store ? await store.getDoc("ledger") : null) ?? (fs.existsSync(LEDGER_FILE) ? fs.readFileSync(LEDGER_FILE, "utf8") : null));
 const saveLedger = () => { fs.writeFileSync(LEDGER_FILE, ledger.dump()); store?.putDoc("ledger", ledger.dump()).catch(dbErr("ledger")); };
-function sealNow() {
-  const b = ledger.seal(new Date().toISOString());
-  if (!b) return;
-  saveLedger();
-  hub.broadcast("block", { height: b.height, hash: b.hash, count: b.count, merkleRoot: b.merkleRoot });
-  if (ANCHOR) recordReceipt("0x0000000000000000000000000000000000000000", `ledger-block-${b.height}`, 0, `0x${b.merkleRoot}`);
+// With a cluster the ledger and the settlement log are shared documents: every change is made on the newest copy, under a lock (src/cluster.ts).
+const ledgerDoc = cluster && store ? new SyncedDoc(cluster, store, "ledger", ledger, (l, raw) => l.adopt(raw), (l) => l.dump(), (raw) => fs.writeFileSync(LEDGER_FILE, raw)) : null;
+async function ledgerMutate<R>(fn: (l: Ledger) => R | Promise<R>): Promise<R> {
+  if (ledgerDoc) return ledgerDoc.mutate(fn);
+  const r = await fn(ledger); saveLedger(); return r;
 }
-setInterval(() => { if (ledger.pending.length) sealNow(); }, SEAL_SECONDS * 1000).unref();
+function announceBlock(b: Block | null) {
+  if (!b) return;
+  hub.broadcast("block", { height: b.height, hash: b.hash, count: b.count, merkleRoot: b.merkleRoot });
+  if (ANCHOR && !cluster) recordReceipt("0x0000000000000000000000000000000000000000", `ledger-block-${b.height}`, 0, `0x${b.merkleRoot}`); // with a cluster the leader anchors every block (anchorLoop)
+}
+async function sealNow() { announceBlock(await ledgerMutate((l) => l.seal(new Date().toISOString()))); }
+// Add one entry (and seal when the batch is full) as a single safe step. Returns the entry id.
+async function addLedgerEntry(e: Parameters<Ledger["add"]>[0]): Promise<number> {
+  const r = await ledgerMutate((l) => { const x = l.add(e); return { id: x.id, block: l.pending.length >= SEAL_EVERY ? l.seal(new Date().toISOString()) : null }; });
+  announceBlock(r.block);
+  return r.id;
+}
+setInterval(() => { if (runsJobs() && ledger.pending.length) sealNow().catch(dbErr("seal")); }, SEAL_SECONDS * 1000).unref();
+// With a cluster the leader writes each sealed block's Merkle root to the ReceiptLog contract exactly once, in order (a server that is not the leader never sends
+// chain transactions, so two servers cannot fight over the seller wallet's nonce). Finished heights are stored in the database. Anyone can check them with `npm run verify:anchors`.
+const ANCHORS_KEY = "anchors-v1";
+async function anchorLoop() {
+  if (!(ANCHOR && cluster && store && receiptsEnabled) || !runsJobs()) return;
+  const raw = await store.getDoc(ANCHORS_KEY);
+  const done: Record<string, string> = raw ? JSON.parse(raw) : {};
+  for (const b of [...ledger.blocks]) {
+    if (done[String(b.height)]) continue;
+    const tx = await sendReceipt("0x0000000000000000000000000000000000000000", `ledger-block-${b.height}`, 0, `0x${b.merkleRoot}`);
+    if (!tx) return;
+    done[String(b.height)] = tx;
+    await store.putDoc(ANCHORS_KEY, JSON.stringify(done));
+  }
+}
+setInterval(() => { anchorLoop().catch((e) => console.warn("[anchor] failed, will retry:", (e as Error).message)); }, 20_000).unref();
 const blocked = parseBlocklist(process.env.BLOCKED_PAYERS);
 // Before verifying: refuse payers on the blocklist (BLOCKED_PAYERS=0xabc,0xdef).
 resourceServer.onBeforeVerify(async (ctx: any) => {
@@ -250,7 +300,7 @@ resourceServer.onAfterSettle(async (ctx: any) => {
   if (ctx?.phase && ctx.phase !== "after-handler") return; // exact settles once; guard anyway
   const st = settlementFromHook(ctx, new Date().toISOString());
   if (!st) return;
-  settlements.add(st);
+  settlementsMutate((l) => l.add(st)).catch(dbErr("settlements"));
   if (store) {
     let routePath = ""; try { routePath = new URL(st.route).pathname; } catch { routePath = st.route.startsWith("/") ? st.route : ""; }
     store.attachTransaction(st.transaction, st.network, st.payer, routePath, tokenFor(st.network, { id: NETWORK, usdc: USDC }, sol?.cfg.usdcMint)).catch(dbErr("attachTransaction"));
@@ -302,7 +352,11 @@ function buildMiddleware(): RequestHandler {
 const paywall: RequestHandler | null = DEMO_MODE ? null : buildMiddleware();
 
 const app = express();
+app.get("/cluster", (_req, res) => res.json({ enabled: !!cluster, node: cluster?.nodeId ?? null, leader: runsJobs(), database: !!store, anchoring: ANCHOR && !!cluster && receiptsEnabled }));
 app.set("trust proxy", 1);
+// Rolling request statistics for /status.json (error rate and latency of the last minutes). Counts only; nothing about who called.
+const reqStats = new RequestStats(2000);
+app.use((_req, res, next) => { const t0 = Date.now(); res.on("finish", () => reqStats.record(res.statusCode, Date.now() - t0)); next(); });
 app.use("/verify-tx", (_req, res, next) => DEMO_MODE
   ? res.status(503).json({ error: "Blockchain transaction verification is disabled on the hosted demo." })
   : next()); // behind Render/Railway/Nginx so req.ip is the real client
@@ -315,7 +369,7 @@ app.use((req, res, next) => {
     "Referrer-Policy": "no-referrer",
     "Access-Control-Allow-Origin": CORS_ORIGIN,
     "Access-Control-Allow-Headers": "Content-Type, PAYMENT-SIGNATURE",
-    "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-Receipt-Commitment, X-Receipt-Nonce",
+    "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-Receipt-Commitment, X-Receipt-Nonce, X-Paywave-Binding",
   });
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -323,7 +377,7 @@ app.use((req, res, next) => {
 
 // Rate limit the free API routes (60 requests per minute per IP). Paid routes pay their own way.
 const limiter = makeLimiter("free", 60, 60_000);
-const FREE = ["/refunds", "/ledger", "/price", "/marketplace", "/metrics", "/disputes", "/auth", "/provider", "/admin", "/verify-tx", "/leaderboard", "/receipts", "/verify", "/stats", "/settlements"];
+const FREE = ["/refunds", "/ledger", "/price", "/marketplace", "/metrics", "/disputes", "/auth", "/provider", "/admin", "/verify-tx", "/leaderboard", "/receipts", "/verify", "/stats", "/settlements", "/status", "/status.json", "/feedback", "/trust"];
 app.use(async (req, res, next) => {
   if (!FREE.some((p) => req.path === p || req.path.startsWith(p + "/"))) return next();
   if (await limiter.allow(req.ip ?? "unknown", Date.now())) return next();
@@ -335,8 +389,35 @@ app.get("/price", (_req, res) => {
   const tier = currentTier();
   res.json({ tier: tier.name, multiplierPct: tier.multiplierPct, facilitatorFeeMicro: FEE_MICRO, prices: priceTable(tier).map((p) => ({ ...p, netMicro: netAfterFee(p.micro, FEE_MICRO) })) });
 });
-app.get("/health", (_req, res) => res.json({ ok: true }));
+app.get("/health", (_req, res) => res.json({ ok: true, uptimeSec: Math.round(process.uptime()) })); // liveness only; /status.json has the detail
 app.use(express.json({ limit: "200kb" }));
+// ---- Several servers: keep the shared documents fresh, and let only one server at a time change the registry (docs/MULTI-SERVER.md) ----
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+let lastSync = 0, syncing: Promise<void> | null = null;
+async function refreshLog() { if (store && cluster && logCache) logCache = await store.recentPayments(5000); }
+function syncShared(): Promise<void> {
+  if (!cluster) return Promise.resolve();
+  if (syncing) return syncing;
+  if (Date.now() - lastSync < 1000) return Promise.resolve();
+  syncing = (async () => {
+    try { await Promise.all([ledgerDoc?.refresh(), registryDoc?.refresh(), settlementsDoc?.refresh(), refreshLog()]); }
+    catch (e) { dbErr("sync")(e); }
+    finally { lastSync = Date.now(); syncing = null; }
+  })();
+  return syncing;
+}
+app.use(async (_req, _res, next) => { if (cluster) await Promise.race([syncShared(), sleepMs(300)]); next(); }); // never makes a request wait long: a slightly old copy is fine for reading
+const REGISTRY_PREFIXES = ["/auth/", "/provider/", "/admin/", "/disputes"];
+app.use((req, res, next) => {
+  if (!registryDoc) return next();
+  const changes = (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") || req.path === "/auth/verify-email";
+  if (!changes || !REGISTRY_PREFIXES.some((p) => req.path.startsWith(p))) return next();
+  registryDoc.hold(async (save) => {
+    holdSave = save;
+    try { await new Promise<void>((done) => { res.once("finish", done); res.once("close", done); next(); }); }
+    finally { holdSave = null; }
+  }).catch((e) => { if (!res.headersSent) res.status(503).json({ error: "The server is busy. Please try again." }); else dbErr("registry")(e); });
+});
 
 // ---------- Live feed, leaderboard, receipts, verifier (free) ----------
 const hub = new EventHub();
@@ -362,9 +443,9 @@ app.get("/ledger/proof/:id", (req, res) => {
   res.json(p);
 });
 // Manual "seal now" is only for live demos (DEMO_MODE=on), so strangers cannot force blocks.
-app.post("/ledger/seal", (_req, res) => {
+app.post("/ledger/seal", async (_req, res) => {
   if (process.env.DEMO_MODE !== "on") return res.status(403).json({ error: "Set DEMO_MODE=on to allow manual sealing" });
-  sealNow();
+  await sealNow().catch(dbErr("seal"));
   res.json({ blocks: ledger.blocks.length });
 });
 
@@ -462,6 +543,7 @@ if (DEMO_MODE) {
 }
 
 // ---------- Paid routes (only reached after payment is verified) ----------
+function paymentNetworkOf(sig: string): string | null { try { const j = JSON.parse(Buffer.from(sig, "base64").toString("utf8")); const n = j?.accepted?.network ?? j?.network; return typeof n === "string" ? n : null; } catch { return null; } }
 // Shared by built-in services and the provider gateway: log the payment, commit to the exact response, add a ledger entry.
 function finishPaid(req: express.Request, res: express.Response, route: string, micro: number, tierName: string, bodyObj: object, wallet: string, apiId?: string) {
   const buyer = payerFromHeader(req.header("payment-signature"));
@@ -472,16 +554,20 @@ function finishPaid(req: express.Request, res: express.Response, route: string, 
   const body = JSON.stringify({ ...bodyObj, paid: true, pricedAt: formatUsd(micro), tier: tierName });
   // Commit to the exact response: only the hash goes on-chain; the nonce goes to the buyer only.
   const c = makeCommitment(body);
-  recordReceipt(buyer, route, micro, c.commitment); // optional on-chain receipt
-  ledger.add({ time, route, priceMicro: micro, buyer, commitment: c.commitment, tier: tierName });
-  saveLedger();
-  if (ledger.pending.length >= SEAL_EVERY) sealNow();
-  if (apiId) { registry.recordUsage(apiId, micro); saveRegistry(); }
+  if (!cluster) recordReceipt(buyer, route, micro, c.commitment); // optional per-call on-chain receipt (with a cluster the leader anchors block roots instead, see docs/MULTI-SERVER.md)
+  addLedgerEntry({ time, route, priceMicro: micro, buyer, commitment: c.commitment, tier: tierName }).catch(dbErr("ledger entry"));
+  if (apiId) registryMutate((r) => r.recordUsage(apiId, micro)).catch(dbErr("registry usage"));
   // Idempotency key = hash of the signed payment itself, so a replayed or retried request is never counted twice.
   const idemKey = createHash("sha256").update(req.header("payment-signature") ?? `${time}|${buyer}|${route}|${c.commitment}`).digest("hex");
   store?.recordPayment({ idemKey, apiId: apiId ?? null, route, buyer, providerWallet: wallet, amountMicro: micro, token: USDC, network: NETWORK, tier: tierName }).catch(dbErr("recordPayment"));
   res.set("X-Receipt-Commitment", c.commitment);
   res.set("X-Receipt-Nonce", c.nonce);
+  // Signed delivery binding (src/binding.ts): ties payer + request + exact answer + amount + this payment together, so the buyer can prove it later.
+  const paymentSig = req.header("payment-signature");
+  if (paymentSig) {
+    try { res.set("X-Paywave-Binding", encodeBinding(makeBinding(deliverySigner, { buyer, method: req.method, pathAndQuery: req.originalUrl, route, body, commitment: c.commitment, amountMicro: micro, paymentSignature: paymentSig, network: paymentNetworkOf(paymentSig) ?? NETWORK, apiId: apiId ?? null }))); }
+    catch (e) { console.warn("binding not created:", (e as Error).message); } // never block a paid delivery because of the extra proof
+  }
   res.type("json").send(body);
 }
 
@@ -498,17 +584,35 @@ for (const r of SERVICES) {
 }
 
 // ---------- Chain client ----------
-const publicClient = createPublicClient({ chain: net.local ? defineChain({ id: net.chainId, name: net.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [process.env.RPC_URL || net.rpcDefault] } } }) : net.production ? base : baseSepolia, transport: http(process.env.RPC_URL || net.rpcDefault) });
+const publicClient = createPublicClient({ chain: (net.local || net.customAsset) ? defineChain({ id: net.chainId, name: net.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [process.env.RPC_URL || net.rpcDefault] } } }) : net.production ? base : baseSepolia, transport: http(process.env.RPC_URL || net.rpcDefault) });
 // ---------- Accounts, providers, marketplace and gateway ----------
 // Providers register an API; Paywave proxies paid calls to it and the USDC goes straight to the provider's wallet
 // (the platform never holds customer funds). Details: docs/PROVIDERS.md. Storage: registry.json (PostgreSQL schema in database/schema.sql).
 const REGISTRY_FILE = path.resolve("registry.json");
 const registry = Registry.load((store ? await store.getDoc("registry") : null) ?? (fs.existsSync(REGISTRY_FILE) ? fs.readFileSync(REGISTRY_FILE, "utf8") : null));
-const saveRegistry = () => { fs.writeFileSync(REGISTRY_FILE, registry.dump()); store?.putDoc("registry", registry.dump()).catch(dbErr("registry")); };
+const registryDoc = cluster && store ? new SyncedDoc(cluster, store, "registry", registry, (r, raw) => r.adopt(raw), (r) => r.dump(), (raw) => fs.writeFileSync(REGISTRY_FILE, raw)) : null;
+// With a cluster, handlers that change the registry run inside registryDoc.hold() (see the middleware below), which gives them a save() that is safe across servers.
+let holdSave: (() => void) | null = null;
+const saveRegistry = () => {
+  if (holdSave) return holdSave();
+  fs.writeFileSync(REGISTRY_FILE, registry.dump());
+  if (registryDoc) console.error("[cluster] the registry was saved outside a locked request; another server's change may be overwritten");
+  store?.putDoc("registry", registry.dump()).catch(dbErr("registry"));
+};
+async function registryMutate<R>(fn: (r: Registry) => R | Promise<R>): Promise<R> {
+  if (registryDoc) return registryDoc.mutate(fn);
+  const out = await fn(registry); saveRegistry(); return out;
+}
+if (cluster) setInterval(() => { void syncShared(); }, 1500).unref(); // keep the shared copies fresh even when no request arrives
 const mailCfg = { webhookUrl: process.env.MAIL_WEBHOOK_URL, token: process.env.MAIL_WEBHOOK_TOKEN, from: process.env.MAIL_FROM };
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 const ALLOW_HTTP_PROVIDERS = process.env.ALLOW_HTTP_PROVIDERS === "on" && !PRODUCTION; // local testing only
 const SHOW_EMAIL_TOKENS = process.env.SHOW_EMAIL_TOKENS === "on" && !PRODUCTION; // dev: return the verification token instead of emailing it
+// EMAIL_VERIFY=off: new accounts are verified at once (for a demo with no email service). Anyone can then sign up with any address, so leave it on for a real launch.
+const EMAIL_VERIFY = process.env.EMAIL_VERIFY !== "off";
+// AUTH_GATE=on: the dashboard pages (HTML only) redirect to the sign-in page until you sign in. APIs and paid routes stay open for agents.
+const AUTH_GATE = process.env.AUTH_GATE === "on";
+if (!EMAIL_VERIFY) console.warn("EMAIL_VERIFY=off: new accounts are verified without an email check.");
 let SESSION_SECRET = process.env.SESSION_SECRET ?? "";
 if (!SESSION_SECRET) {
   if (PRODUCTION) throw new Error("Set SESSION_SECRET (a long random string) in production");
@@ -519,6 +623,8 @@ const netDeps: Deps = { lookup: async (h) => (await dns.lookup(h, { all: true })
 
 const loginLimiter = makeLimiter("login", 5, 60_000, true); // fail closed if Redis is down
 const registerLimiter = makeLimiter("register", 5, 3_600_000, true);
+const forgotLimiter = makeLimiter("forgot", 5, 3_600_000, true);
+const resetLimiter = makeLimiter("reset", 10, 600_000, true);
 const apiRegLimiter = makeLimiter("apireg", 5, 3_600_000);
 const adminLimiter = makeLimiter("admin", 60, 60_000);
 
@@ -528,7 +634,13 @@ function cookieOf(req: express.Request, name: string): string | undefined {
     if (k === name) return v.join("=");
   }
 }
-const sessionOf = (req: express.Request): Session | null => readSession(cookieOf(req, "pw_session"), SESSION_SECRET, Date.now());
+// A session made before the account's last password reset (sessionsFrom) no longer counts.
+const sessionOf = (req: express.Request): Session | null => {
+  const s = readSession(cookieOf(req, "pw_session"), SESSION_SECRET, Date.now());
+  if (!s) return null;
+  const from = registry.users.find((x) => x.id === s.sub)?.sessionsFrom;
+  return from && s.exp - SESSION_TTL_MS < from ? null : s;
+};
 // State-changing calls must be JSON (a plain HTML form cannot send that cross-site) on top of SameSite=Lax cookies.
 const jsonOnly: RequestHandler = (req, res, next) => (req.is("application/json") ? next() : res.status(415).json({ error: "Content-Type must be application/json" }));
 function need(action: string): RequestHandler {
@@ -544,31 +656,80 @@ function need(action: string): RequestHandler {
 }
 const ipKey = (req: express.Request) => req.ip ?? "unknown";
 
+const startSession = (res: express.Response, u: { id: string; role: Session["role"] }) => res.set("Set-Cookie", `pw_session=${makeSession({ sub: u.id, role: u.role }, SESSION_SECRET, Date.now())}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${PRODUCTION ? "; Secure" : ""}`);
+app.get("/auth/config", (_req, res) => res.json({ gate: AUTH_GATE, emailVerify: EMAIL_VERIFY, emailService: !!process.env.MAIL_WEBHOOK_URL, canReset: true, roles: ["buyer", "provider"] }));
 app.post("/auth/register", jsonOnly, async (req, res) => {
   if (!(await registerLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many sign-ups from this address. Try later." });
   const { email, password, role } = req.body ?? {};
   const r = registry.register(String(email ?? ""), String(password ?? ""), role === "buyer" ? "buyer" : "provider", ADMIN_EMAIL);
   if (!r.ok) return res.status(400).json({ error: r.error });
+  if (!EMAIL_VERIFY) { registry.verifyEmail(r.value.emailToken); saveRegistry(); startSession(res, r.value.user); return res.status(201).json({ ok: true, verified: true, role: r.value.user.role, email: r.value.user.email, message: "Account created. You are signed in." }); }
   saveRegistry();
   const link = `/auth/verify-email?token=${r.value.emailToken}`;
   const origin = process.env.PUBLIC_URL ?? `${req.protocol}://${req.get("host")}`;
   sendMail(mailCfg, r.value.user.email, "Verify your Paywave account", `Open this link to verify your email:\n${origin}${link}\n\nIf you did not sign up, ignore this message.`).then((m) => { if (!m.ok && process.env.MAIL_WEBHOOK_URL) console.error(`[email] send failed: ${m.error}`); });
   console.log(`[email] verification link for ${r.value.user.email}: ${link}  (connect an email service to send this automatically)`);
-  res.status(201).json({ ok: true, message: "Account created. Check your email to verify it.", ...(SHOW_EMAIL_TOKENS ? { devVerifyLink: link } : {}) });
+  res.status(201).json({ ok: true, verified: false, message: "Account created. Check your email to verify it.", ...(SHOW_EMAIL_TOKENS ? { devVerifyLink: link } : {}) });
 });
 app.get("/auth/verify-email", (req, res) => {
   const r = registry.verifyEmail(String(req.query.token ?? ""));
   if (r.ok) saveRegistry();
-  res.status(r.ok ? 200 : 400).type("html").send(r.ok ? "<p>Email verified. You can now <a href=\"provider.html\">log in</a>.</p>" : "<p>That link is invalid or already used.</p>");
+  res.status(r.ok ? 200 : 400).type("html").send(r.ok ? "<p>Email verified. You can now <a href=\"login.html\">sign in</a>.</p>" : "<p>That link is invalid or already used.</p>");
 });
 app.post("/auth/login", jsonOnly, async (req, res) => {
   const { email, password } = req.body ?? {};
   if (!(await loginLimiter.allow(`${ipKey(req)}|${String(email ?? "").toLowerCase()}`, Date.now()))) return res.status(429).json({ error: "Too many login attempts. Wait a minute." });
   const r = registry.login(String(email ?? ""), String(password ?? ""));
   if (!r.ok) { saveRegistry(); return res.status(401).json({ error: r.error }); }
-  const token = makeSession({ sub: r.value.id, role: r.value.role }, SESSION_SECRET, Date.now());
-  res.set("Set-Cookie", `pw_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${PRODUCTION ? "; Secure" : ""}`);
+  startSession(res, r.value);
   res.json({ ok: true, role: r.value.role, email: r.value.email });
+});
+// Send the verification link again. The answer is always the same, so it cannot be used to find out who has an account.
+app.post("/auth/resend", jsonOnly, async (req, res) => {
+  if (!(await registerLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many requests. Try later." });
+  const u = registry.users.find((x) => x.email === String(req.body?.email ?? "").trim().toLowerCase());
+  if (u && !u.emailVerified && u.emailToken) {
+    const link = `/auth/verify-email?token=${u.emailToken}`, origin = process.env.PUBLIC_URL ?? `${req.protocol}://${req.get("host")}`;
+    sendMail(mailCfg, u.email, "Verify your Paywave account", `Open this link to verify your email:\n${origin}${link}\n\nIf you did not sign up, ignore this message.`).catch(() => {});
+    console.log(`[email] verification link for ${u.email}: ${link}`);
+    return res.json({ ok: true, message: "If that account needs verifying, a new link was sent.", ...(SHOW_EMAIL_TOKENS ? { devVerifyLink: link } : {}) });
+  }
+  res.json({ ok: true, message: "If that account needs verifying, a new link was sent." });
+});
+// Forgot password. The answer to /auth/forgot is always the same, so it cannot be used to find out who has an account.
+const FORGOT_MSG = "If an account exists for that email, a reset link has been sent. It works once, for 30 minutes.";
+app.post("/auth/forgot", jsonOnly, async (req, res) => {
+  if (!(await forgotLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many requests. Try again in an hour." });
+  const email = String(req.body?.email ?? "");
+  if (email.length > 254) return res.json({ ok: true, message: FORGOT_MSG });
+  const r = registry.requestReset(email);
+  if (r.ok && r.value) {
+    saveRegistry();
+    const origin = resetOrigin(process.env, `${req.protocol}://${req.get("host")}`, PRODUCTION);
+    if (!origin) console.error("[email] password reset not sent: set PUBLIC_URL (or deploy on Railway) so the link points at your site");
+    else {
+      const link = origin + resetLinkPath(r.value.token), minutes = RESET_TTL_MS / 60_000;
+      sendMail(mailCfg, r.value.user.email, "Reset your Paywave password", resetMailText(link, minutes)).then((m) => { if (!m.ok && process.env.MAIL_WEBHOOK_URL) console.error(`[email] reset mail failed: ${m.error}`); });
+      // Without an email service the operator is the only way to hand the link over: it is printed here, once, for the owner of this server.
+      if (!process.env.MAIL_WEBHOOK_URL) console.log(`[email] password reset link for ${r.value.user.email}: ${link}  (connect an email service to send this automatically)`);
+      if (SHOW_EMAIL_TOKENS) return res.json({ ok: true, message: FORGOT_MSG, devResetLink: resetLinkPath(r.value.token) });
+    }
+  }
+  res.json({ ok: true, message: FORGOT_MSG });
+});
+// The reset page asks first, so an old link shows "expired" at once instead of after the person types a password.
+app.post("/auth/reset-check", jsonOnly, async (req, res) => {
+  if (!(await resetLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many attempts. Wait a few minutes." });
+  res.json({ ok: registry.checkResetToken(String(req.body?.token ?? "")) });
+});
+app.post("/auth/reset", jsonOnly, async (req, res) => {
+  if (!(await resetLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many attempts. Wait a few minutes." });
+  const r = registry.resetPassword(String(req.body?.token ?? ""), String(req.body?.password ?? ""));
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  saveRegistry();
+  sendMail(mailCfg, r.value.email, "Your Paywave password was changed", resetDoneMailText()).catch(() => {});
+  res.set("Set-Cookie", `pw_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${PRODUCTION ? "; Secure" : ""}`); // sign out here too; sign in with the new password
+  res.json({ ok: true, message: "Password changed. Sign in with your new password." });
 });
 app.post("/auth/logout", jsonOnly, (_req, res) => {
   res.set("Set-Cookie", `pw_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${PRODUCTION ? "; Secure" : ""}`);
@@ -654,6 +815,59 @@ const saveDisputes = async (b: DisputeBook) => {
   fs.writeFileSync(DISPUTE_FILE, data);
   if (store) await store.putDoc("disputes", data);
 };
+// ---------- Independent on-chain audit + provider trust (docs/TRUST-AND-PROOF.md) ----------
+// The facilitator reports each settlement. Here the leader re-reads the chain for it and checks token, recipient and amount itself.
+const auditor = new Auditor();
+const auditRpcs = new Map<string, ReturnType<typeof makeRpc>>();
+const auditRpc = (netId: string) => {
+  if (!auditRpcs.has(netId)) {
+    let rpcUrl: string;
+    if (netId === NETWORK) {
+      rpcUrl = process.env.RPC_URL || net.rpcDefault;
+    } else {
+      const n = EXTRA_EVM[netId];
+      if (!n) throw new Error(`Unsupported audit network: ${netId}`);
+      rpcUrl = rpcFor(n, process.env);
+    }
+    auditRpcs.set(netId, makeRpc(rpcUrl));
+  }
+  return auditRpcs.get(netId)!;
+};
+function auditDepsFor(netId: string): AuditDeps | null {
+  const c = evmClientFor(netId); if (!c) return null;
+  return {
+    receiptFor: (tx) => fetchReceipt(auditRpc(netId), tx), token: c.token, sellerWallet: payTo as string,
+    providerWallet: (id) => registry.published().find((a) => a.id === id)?.wallet ?? null,
+    expectedMicro: (st) => {
+      const rp = auditRoutePath(st.route), t = Date.parse(st.time), who = st.payer.toLowerCase();
+      const hit = [...readLog()].reverse().find((p) => p.route === rp && p.buyer.toLowerCase() === who && Date.parse(p.time) <= t + 5000 && t - Date.parse(p.time) < 600_000);
+      return hit ? hit.priceMicro : 1;
+    },
+  };
+}
+async function runAudit() {
+  const byNet = new Map<string, ReturnType<typeof settlements.recent>>();
+  for (const st of settlements.recent(100)) { if (!st.network.startsWith("eip155:")) continue; byNet.set(st.network, [...(byNet.get(st.network) ?? []), st]); }
+  for (const [netId, list] of byNet) { const d = auditDepsFor(netId); if (d) await auditor.run(list.reverse(), d); }
+}
+if (process.env.ONCHAIN_AUDIT !== "off") setInterval(() => { if (runsJobs()) runAudit().catch(dbErr("onchain audit")); }, Number(process.env.AUDIT_SECONDS ?? 60) * 1000).unref();
+app.get("/settlements/verification", (_req, res) => res.json({ summary: auditor.summary(), health: auditor.health(), rows: auditor.all().slice(0, 50) }));
+
+// Provider trust: delivery-anchored and Sybil-resistant (src/provider-trust.ts). Built only from Paywave's own payment log, disputes and health checks.
+let trustCache: { at: number; body: any } | null = null;
+app.get("/trust", async (_req, res) => {
+  if (!trustCache || Date.now() - trustCache.at > 30_000) {
+    const apis = registry.published();
+    const ids = new Set(apis.map((a) => a.id));
+    const pays: TrustPayment[] = readLog().filter((p) => p.route.startsWith("/gw/") && ids.has(p.route.slice(4))).map((p) => ({ time: p.time, apiId: p.route.slice(4), buyer: p.buyer, amountMicro: p.priceMicro }));
+    const disp = (await loadDisputes()).items.filter((d) => d.apiId && ids.has(d.apiId)).map((d) => ({ apiId: d.apiId as string, payer: d.payer, time: d.time, status: d.status }));
+    const scores = rankTrust(computeTrust(pays, disp, apis.map((a) => ({ id: a.id, wallet: a.wallet, healthOk: a.lastHealth ? a.lastHealth.ok : null }))));
+    const names = new Map(apis.map((a) => [a.id, a.name]));
+    trustCache = { at: Date.now(), body: { generatedAt: new Date().toISOString(), disputes: disputeStats(disp), providers: scores.map((x) => ({ ...x, name: names.get(x.apiId) ?? x.apiId })) } };
+  }
+  res.json(trustCache.body);
+});
+
 app.get("/disputes", async (_req, res) => res.json({ disputes: (await loadDisputes()).items.slice(-50).reverse().map(DisputeBook.publicView) }));
 app.post("/disputes", jsonOnly, async (req, res) => {
   const { entryId, reason, signature } = (req.body ?? {}) as { entryId?: number; reason?: string; signature?: `0x${string}` };
@@ -790,15 +1004,22 @@ app.get("/verify-tx/:hash", async (req, res) => {
 
 // Health checks and ownership revalidation for published APIs (every PROVIDER_CHECK_MINUTES, default 30).
 async function providerChecks() {
+  const results: { id: string; ok: boolean; challengeOk: boolean }[] = [];
   for (const a of registry.published()) {
     const h = await safeGet(a.endpoint, netDeps, { allowHttp: ALLOW_HTTP_PROVIDERS, timeoutMs: 5000, maxBytes: 4096 });
-    a.lastHealth = { ok: h.ok, at: new Date().toISOString() };
     const c = await safeGet(safeChallengeUrl(a), netDeps, { allowHttp: ALLOW_HTTP_PROVIDERS, maxBytes: 2048, timeoutMs: 5000 });
-    if (!(c.ok && c.body.toString("utf8").trim() === a.challenge)) { registry.suspendApi("system", a.id, true); }
+    results.push({ id: a.id, ok: h.ok, challengeOk: c.ok && c.body.toString("utf8").trim() === a.challenge });
   }
-  saveRegistry();
+  // The network checks above take a while, so the results are applied to the newest registry in one short locked step.
+  await registryMutate((r) => {
+    for (const x of results) {
+      const a = r.apis.find((y) => y.id === x.id); if (!a) continue;
+      a.lastHealth = { ok: x.ok, at: new Date().toISOString() };
+      if (!x.challengeOk) r.suspendApi("system", a.id, true);
+    }
+  });
 }
-if (process.env.PROVIDER_CHECKS !== "off") setInterval(() => { providerChecks().catch(() => {}); }, Number(process.env.PROVIDER_CHECK_MINUTES ?? 30) * 60_000).unref();
+if (process.env.PROVIDER_CHECKS !== "off") setInterval(() => { if (runsJobs()) providerChecks().catch(() => {}); }, Number(process.env.PROVIDER_CHECK_MINUTES ?? 30) * 60_000).unref();
 
 
 // ---------- Reconciliation, metrics and alerts ----------
@@ -824,7 +1045,7 @@ async function checkOnChain(p: { txHash: string | null; token: string; providerW
     return (e as Error)?.name === "TransactionReceiptNotFoundError" ? checkTransfer(null, want) : null;
   }
 }
-if (store) setInterval(() => { reconcile(store!, checkOnChain).catch(dbErr("reconcile")); }, Number(process.env.RECONCILE_SECONDS ?? 60) * 1000).unref();
+if (store) setInterval(() => { if (runsJobs()) reconcile(store!, checkOnChain).catch(dbErr("reconcile")); }, Number(process.env.RECONCILE_SECONDS ?? 60) * 1000).unref();
 
 async function snapshot(): Promise<Snapshot> {
   const pend = store ? await store.pending() : [];
@@ -848,6 +1069,87 @@ app.get("/metrics", async (req, res) => {
   res.type("text/plain; version=0.0.4").send(renderMetrics(await snapshot()));
 });
 app.get("/admin/alerts", ...adminOnly("ledger:read-all"), async (_req, res) => res.json({ alerts: alerts(await snapshot()) }));
+
+// ---------- Status page, alerts and tester feedback (docs/MONITORING.md, docs/USER-TESTING.md) ----------
+async function runChecks(): Promise<Check[]> {
+  const snap = await snapshot();
+  const al = alerts(snap);
+  const checks: Check[] = [
+    { name: "server", state: "ok", detail: `up ${snap.uptimeSec}s`, critical: true },
+    store ? await timed("database", async () => { await store!.getDoc("status-ping"); return true; }, { critical: true, downDetail: "database not answering" }) : { name: "database", state: "off", detail: "file storage" },
+    await timed("chain", async () => { await publicClient.getBlockNumber(); return true; }, { downDetail: "chain RPC not answering" }),
+    process.env.FACILITATOR_AUTH === "cdp" ? { name: "facilitator", state: "off", detail: "managed" } as Check
+      : await timed("facilitator", async () => (await fetch(facilitatorUrl.replace(/\/$/, "") + "/supported", { signal: AbortSignal.timeout(3500) })).ok, { downDetail: "facilitator not answering" }),
+    { name: "ledger", state: snap.ledgerValid ? "ok" : "down", detail: snap.ledgerValid ? `${snap.ledgerBlocks} blocks verify` : "hash chain broken", critical: true },
+    { name: "payments", state: al.length ? "degraded" : "ok", detail: al.length ? al.map((a) => a.message).join(" ").slice(0, 160) : "no stuck or failed payments" },
+  ];
+  { const h = auditor.health(); checks.push({ name: "settlements", state: h.state, detail: h.detail }); }
+  if (cluster) checks.push({ name: "cluster", state: "ok", detail: cluster.isLeader ? "this server is the leader" : "this server is a follower" });
+  return checks;
+}
+let statusCache: { at: number; body: any } | null = null;
+app.get("/status.json", async (_req, res) => {
+  if (!statusCache || Date.now() - statusCache.at > 10_000) {
+    const checks = await runChecks().catch(() => [{ name: "server", state: "down", detail: "status check failed", critical: true } as Check]);
+    statusCache = { at: Date.now(), body: { status: overall(checks), checkedAt: new Date().toISOString(), network: net.name, checks, requests: reqStats.snapshot(), features: assistantContext().features } };
+  }
+  res.set("Cache-Control", "no-store").json(statusCache.body);
+});
+app.get("/status", (_req, res) => res.sendFile(path.resolve("public", "status.html")));
+
+// Alerts to a webhook (Slack, Discord or any JSON endpoint). Off unless ALERT_WEBHOOK_URL is set. Only the leader checks; no e-mail is sent anywhere.
+if (process.env.ALERT_WEBHOOK_URL) {
+  const notifier = new AlertNotifier(webhookSender(process.env.ALERT_WEBHOOK_URL), { failAfter: Number(process.env.ALERT_FAIL_AFTER ?? 2) });
+  setInterval(() => { if (runsJobs()) runChecks().then((c) => notifier.observe(c)).catch(() => {}); }, Number(process.env.ALERT_INTERVAL_SECONDS ?? 60) * 1000).unref();
+  console.log("Alerts: webhook on (checks every", Number(process.env.ALERT_INTERVAL_SECONDS ?? 60), "s)");
+}
+
+const FEEDBACK_KEY = "feedback-v1", FEEDBACK_FILE = path.resolve(process.env.FEEDBACK_FILE ?? "feedback.json");
+const feedbackLimiter = makeLimiter("feedback", 5, 3_600_000);
+async function loadFeedback(): Promise<FeedbackItem[]> {
+  try {
+    const raw = store ? await store.getDoc(FEEDBACK_KEY) : fs.existsSync(FEEDBACK_FILE) ? fs.readFileSync(FEEDBACK_FILE, "utf8") : null;
+    const d = raw ? JSON.parse(raw) : [];
+    return Array.isArray(d) ? d : [];
+  } catch { return []; }
+}
+async function saveFeedback(list: FeedbackItem[]): Promise<void> {
+  if (store) await store.putDoc(FEEDBACK_KEY, JSON.stringify(list));
+  else { fs.writeFileSync(FEEDBACK_FILE + ".tmp", JSON.stringify(list)); fs.renameSync(FEEDBACK_FILE + ".tmp", FEEDBACK_FILE); }
+}
+app.post("/feedback", async (req, res) => {
+  if (!(await feedbackLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Thanks! You have sent several already. Try again in an hour." });
+  const v = validateFeedback(req.body, randomBytes(8).toString("hex"));
+  if (!v.ok) return res.status(400).json({ error: v.error });
+  try {
+    const add = async () => saveFeedback(addFeedback(await loadFeedback(), v.item));
+    await (cluster ? cluster.withLock("feedback", add, { ttlMs: 10_000, waitMs: 8_000 }) : add());
+    res.json({ ok: true, message: "Thank you! Your feedback was saved." });
+  } catch { res.status(500).json({ error: "Could not save the feedback. Please try again." }); }
+});
+// Counts only, so the page can show "N testers so far". Comments are never public.
+app.get("/feedback/summary", async (_req, res) => { const s = summarizeFeedback(await loadFeedback()); res.json({ responses: s.responses, testers: s.testers, avgRating: s.avgRating }); });
+const bearerOk = (req: express.Request) => { // constant-time compare of the METRICS_TOKEN bearer
+  const tok = process.env.METRICS_TOKEN, h = req.header("authorization") ?? "";
+  if (!tok || !h.startsWith("Bearer ")) return false;
+  const a = createHash("sha256").update(h.slice(7)).digest(), b = createHash("sha256").update(tok).digest();
+  return timingSafeEqual(a, b);
+};
+// Paid-call log for the usage report. Wallet addresses are replaced by a short hash, so the report can count distinct wallets without publishing them.
+app.get("/export/payments", (req, res) => {
+  const s = sessionOf(req);
+  const ok = bearerOk(req) || (s && (s.role === "admin" || s.role === "auditor"));
+  if (!ok) return res.status(401).json({ error: "unauthorized" });
+  res.json({ payments: readLog().map((p) => ({ time: p.time, route: p.route, priceMicro: p.priceMicro, tier: p.tier, buyer: "w_" + createHash("sha256").update(p.buyer.toLowerCase()).digest("hex").slice(0, 10) })) });
+});
+// Full export for the usage report: METRICS_TOKEN as a Bearer token, or an admin/auditor session.
+app.get("/feedback/export", async (req, res) => {
+  const s = sessionOf(req);
+  const ok = bearerOk(req) || (s && (s.role === "admin" || s.role === "auditor"));
+  if (!ok) return res.status(401).json({ error: "unauthorized" });
+  const list = await loadFeedback();
+  res.json({ summary: summarizeFeedback(list), feedback: list });
+});
 
 // ---------- Stats for the dashboard ----------
 
@@ -1222,7 +1524,7 @@ app.get("/stats", async (_req, res) => {
   const cpList = chainPay ? await chainPay.recent(5000) : [];
   const cpSettled = cpList.filter((x) => x.status === "settled");
   const earnings = reconcileEarnings({
-    logMicro: earnedMicro, ledgerMicro, verifiedMicro: store ? await store.revenueMicro() : null, failedMicro: store ? await store.failedRevenueMicro() : 0,
+    logMicro: earnedMicro, ledgerMicro, verifiedMicro: store ? await store.revenueMicro() : null,
     chain: { settled: cpSettled.length, pending: cpList.filter((x) => x.status === "pending").length, failed: cpList.filter((x) => x.status === "failed").length, settledMicro: cpSettled.reduce((sum, x) => sum + x.amountMicro, 0) },
   });
   res.json({
@@ -1369,8 +1671,6 @@ app.get("/admin/local-payments/:id", ...adminOnly("api:approve"), (req, res) => 
 // Public testnet (Base Sepolia): CHAIN_PAY_MODE=key and CHAIN_PAY_PRIVATE_KEY of a THROWAWAY test wallet (Railway secret, never committed).
 // Mainnet chain ids are refused. A payment is "paid" only after a successful receipt AND the receiver balance rising by the amount.
 let chainPay: ChainPay | null = null;
-let chainPayChain: ChainIO | null = null;
-let invoices: Invoices | null = null;
 let chainPayMode = "unlocked"; let chainPayAuto = false; let chainPayMM = false; let chainPayReceiver = ""; let chainPayRpcPublic = "";
 let chainPayInfo: { chainId: number; network: string; token: string; sender: string; explorer: string } | null = null;
 if (process.env.CHAIN_PAY === "on") {
@@ -1407,26 +1707,28 @@ if (process.env.CHAIN_PAY === "on") {
     }
     const mmOn = mode === "metamask" || process.env.CHAIN_PAY_METAMASK === "on";
     if (mmOn && !/^0x[0-9a-f]{40}$/.test(receiver)) throw new Error("CHAIN_PAY_RECEIVER (or SELLER_ADDRESS) is required for MetaMask payments");
-    if (mmOn && (process.env.CHAIN_PAY_PUBLIC_RPC || "") === "" && chainId !== 84532) console.warn("[chain-pay] MetaMask on a private chain needs CHAIN_PAY_PUBLIC_RPC that the user's browser can reach");
+    if (mmOn && (process.env.CHAIN_PAY_PUBLIC_RPC || "") === "" && !PUBLIC_TESTNET_CHAIN_IDS.has(chainId)) console.warn("[chain-pay] MetaMask on a private chain needs CHAIN_PAY_PUBLIC_RPC that the user's browser can reach");
     chainPayAuto = mode !== "metamask"; chainPayMM = mmOn;
     const live = Number(BigInt(await rpc("eth_chainId")));
     if (live !== chainId) throw new Error(`RPC reports chain ${live}, expected ${chainId}`);
     const chain = makeRpcChain({ rpc, chainId, token, sender, send, timeoutMs: 90_000 });
-    chainPayChain = chain;
     const storage = {
       async load() { try { const raw = store ? await store.getDoc("chain-payments-v1") : fs.existsSync("data/chain-payments.json") ? fs.readFileSync("data/chain-payments.json", "utf8") : null; const d = raw ? JSON.parse(raw) : { payments: [] }; return Array.isArray(d.payments) ? d : { payments: [] }; } catch { return { payments: [] }; } },
       async save(doc: { payments: ChainPayment[] }) { if (store) await store.putDoc("chain-payments-v1", JSON.stringify(doc)); else { fs.mkdirSync("data", { recursive: true }); fs.writeFileSync("data/chain-payments.json", JSON.stringify(doc)); } },
     };
-    chainPay = new ChainPay(chain, storage, async (p) => {
+    chainPay = new ChainPay(chain, storage, (p) => {
       const time = p.settledAt ?? new Date().toISOString();
       // Same audit trail as every API payment: Merkle ledger entry (needed for disputes and refunds) + settlement log. Once per tx hash.
       if (p.txHash) {
-        const rec = recordChainPayment(ledger, settlements, { ...p, txHash: p.txHash }, time);
-        if (!rec.duplicate) { saveLedger(); if (ledger.pending.length >= SEAL_EVERY) sealNow(); }
+        const tx = p.txHash;
+        ledgerMutate((l) => settlementsMutate((st) => {
+          const rec = recordChainPayment(l, st, { ...p, txHash: tx }, time);
+          return rec.duplicate ? null : l.pending.length >= SEAL_EVERY ? l.seal(new Date().toISOString()) : null;
+        })).then(announceBlock).catch(dbErr("chain-pay ledger"));
       }
 
       if (store && p.txHash) {
-        try {
+        void (async () => {
           const saved = await store!.recordPayment({
             idemKey: `chain-pay:${p.key}`,
             apiId: null,
@@ -1459,7 +1761,7 @@ if (process.env.CHAIN_PAY === "on") {
           });
 
           await store!.setStatus(saved.id, "settled");
-        } catch (e) { console.error("[ChainPay PostgreSQL settlement]", e); }
+        })().catch(dbErr("ChainPay PostgreSQL settlement"));
       }
 
       appendLog({
@@ -1470,61 +1772,46 @@ if (process.env.CHAIN_PAY === "on") {
         time, route: "/chain-pay",
         priceMicro: p.amountMicro, tier: "normal", buyer: p.sender
       });
-    }, { minMicro: 1000, maxMicro: 20000, dailyCapMicro: Number(process.env.CHAIN_PAY_DAILY_CAP_MICRO || 100000) });
-    const known: Record<number, { name: string; explorer: string }> = { 84532: { name: "Base Sepolia (test)", explorer: "https://sepolia.basescan.org" } };
+    }, { minMicro: 1000, maxMicro: 20000, dailyCapMicro: Number(process.env.CHAIN_PAY_DAILY_CAP_MICRO || 100000) }, undefined,
+      // With several servers only one may pay (or reconcile) at a time: the daily cap, the duplicate check and the wallet nonce must be exclusive across all of them.
+      cluster ? (fn) => cluster!.withLock("chain-pay", fn, { ttlMs: 150_000, waitMs: 120_000 }) : undefined);
+    const known: Record<number, { name: string; explorer: string }> = { 84532: { name: "Base Sepolia (test)", explorer: "https://sepolia.basescan.org" }, 11155111: { name: "Ethereum Sepolia (test)", explorer: "https://sepolia.etherscan.io" } };
     chainPayMode = mode; chainPayReceiver = receiver; chainPayRpcPublic = process.env.CHAIN_PAY_PUBLIC_RPC || ""; chainPayInfo = { chainId, network: known[chainId]?.name ?? `Private chain ${chainId}`, token, sender, explorer: process.env.CHAIN_PAY_EXPLORER || known[chainId]?.explorer || "" };
-
-    const invoiceStorage = {
-      async load() {
-        try {
-          const raw = store
-            ? await store.getDoc("qr-invoices-v1")
-            : fs.existsSync("data/qr-invoices.json")
-              ? fs.readFileSync("data/qr-invoices.json", "utf8")
-              : null;
-          const doc = raw ? JSON.parse(raw) : { invoices: [] };
-          return Array.isArray(doc.invoices) ? doc : { invoices: [] };
-        } catch {
-          return { invoices: [] };
-        }
-      },
-      async save(doc: { invoices: import("./src/invoices.ts").Invoice[] }) {
-        const json = JSON.stringify(doc);
-        if (store) {
-          await store.putDoc("qr-invoices-v1", json);
-        } else {
-          fs.mkdirSync("data", { recursive: true });
-          fs.writeFileSync("data/qr-invoices.json", json);
-        }
-      }
-    };
-    invoices = new Invoices(invoiceStorage, { chainId, token });
-    chainPay.reconcile().then((n) => n && console.log(`[chain-pay] reconciled ${n} pending payment(s)`)).catch(() => {});
-    setInterval(() => { chainPay?.reconcile().catch(() => {}); }, 60_000).unref(); // a payment whose confirmation was late is settled (or failed) here, never lost
+    if (runsJobs()) chainPay.reconcile().then((n) => n && console.log(`[chain-pay] reconciled ${n} pending payment(s)`)).catch(() => {});
+    setInterval(() => { if (runsJobs()) chainPay?.reconcile().catch(() => {}); }, 60_000).unref(); // a payment whose confirmation was late is settled (or failed) here, never lost
     // Payments that settled before they were linked to the audit ledger are added now (idempotent: nothing is added twice).
     chainPay.recent(5000).then((all) => {
-      const n = backfillChainPayments(ledger, settlements, all.filter((x) => x.txHash).map((x) => ({ ...x, txHash: x.txHash! })), new Date().toISOString());
-      if (n) { saveLedger(); if (ledger.pending.length >= SEAL_EVERY) sealNow(); console.log(`[chain-pay] linked ${n} earlier payment(s) to the audit ledger`); }
+      if (!runsJobs()) return;
+      return ledgerMutate((l) => settlementsMutate((st) => {
+        const n = backfillChainPayments(l, st, all.filter((x) => x.txHash).map((x) => ({ ...x, txHash: x.txHash! })), new Date().toISOString());
+        if (n) console.log(`[chain-pay] linked ${n} earlier payment(s) to the audit ledger`);
+        return n && l.pending.length >= SEAL_EVERY ? l.seal(new Date().toISOString()) : null;
+      })).then(announceBlock);
     }).catch(() => {});
     console.log(`[chain-pay] on: ${chainPayInfo.network}, sender ${sender}, mode ${mode}`);
   } catch (e) { console.error("[chain-pay] disabled:", (e as Error).message); chainPay = null; }
 }
 // ---------- AI assistant (Groq / Gemini free keys or Anthropic; the key stays on the server) ----------
-const aiProvider = ((): { provider: "groq" | "gemini" | "anthropic"; apiKey: string } | null => {
-  const want = (process.env.AI_PROVIDER || "").toLowerCase(), keys = { groq: process.env.GROQ_API_KEY, gemini: process.env.GEMINI_API_KEY, anthropic: process.env.ANTHROPIC_API_KEY };
-  const order = (want in keys ? [want, "groq", "gemini", "anthropic"] : ["groq", "gemini", "anthropic"]) as Array<"groq" | "gemini" | "anthropic">;
-  for (const p of order) if (keys[p]) return { provider: p, apiKey: keys[p]! };
-  return null;
+// Which AI services to use, in order. The first answers; the next ones are used only if it fails (rate limit, error, timeout).
+//   AI_PROVIDERS=groq,gemini   exactly this list and order
+//   AI_PROVIDER=groq           this one first, then any other provider that has a key
+//   (neither set)              Groq, then Gemini, then Anthropic, whichever have keys
+const aiProviders = ((): ProviderCfg[] => {
+  const keys: Record<string, string | undefined> = { groq: process.env.GROQ_API_KEY, gemini: process.env.GEMINI_API_KEY, anthropic: process.env.ANTHROPIC_API_KEY };
+  const asList = (v?: string) => (v || "").toLowerCase().split(",").map((x) => x.trim()).filter((x) => x in keys);
+  const exact = asList(process.env.AI_PROVIDERS);
+  const order = (exact.length ? exact : [...asList(process.env.AI_PROVIDER), "groq", "gemini", "anthropic"]).filter((p, i, all) => all.indexOf(p) === i && !!keys[p]);
+  return order.map((p, i) => ({ provider: p as ProviderCfg["provider"], apiKey: keys[p]!, model: process.env[p.toUpperCase() + "_MODEL"] || (i === 0 ? process.env.AI_MODEL : "") || undefined }));
 })();
 const assistant = new Assistant({
-  provider: aiProvider?.provider, apiKey: aiProvider?.apiKey, model: process.env.AI_MODEL || undefined,
+  providers: aiProviders,
   dailyCalls: Number(process.env.ASSISTANT_DAILY_CALLS) || undefined,
   imageUrl: process.env.IMAGE_API_URL, imageKey: process.env.IMAGE_API_KEY, imageModel: process.env.IMAGE_MODEL,
 });
 const assistantLimiter = makeLimiter("assistant", 10, 60_000);
 function assistantContext() {
   const c = chainPayInfo ? { network: String(chainPayInfo.network), chainId: Number(chainPayInfo.chainId), local: Number(chainPayInfo.chainId) === 31338 } : { network: String(net.name), chainId: undefined, local: false };
-  return c;
+  return { ...c, features: { anchorBlocks: ANCHOR, onchainReceipts: !!receiptsEnabled, chainPay: !!chainPay, signedReceipts: process.env.SIGNED_RECEIPTS === "on", database: !!store, cluster: !!cluster } };
 }
 const assistantRoute = (fn: (body: any) => Promise<unknown>): RequestHandler => async (req, res) => {
   if (!(await assistantLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many requests. Wait a minute and try again." });
@@ -1538,204 +1825,6 @@ app.post("/assistant/image", jsonOnly, assistantRoute((b) => assistant.image(b.p
 
 const chainPayLimiter = makeLimiter("chain-pay", 5, 60_000);
 const chainVerifyLimiter = makeLimiter("chain-verify", 30, 60_000); // read-only re-check, separate so it can never block payments
-
-// QR invoice API: browser-wallet payments are verified against the configured token contract.
-const invoiceLimiter = makeLimiter("qr-invoices", 10, 60_000);
-const invoiceChainReady = () =>
-  !!(invoices && chainPay && chainPayMM && chainPayInfo && chainPayChain?.inspect && chainPayReceiver && chainPayRpcPublic);
-
-app.get("/invoices/config", (_req, res) => {
-  if (!invoiceChainReady()) {
-    return res.json({
-      enabled: false,
-      reason: "QR payments require MetaMask mode, a configured receiver and CHAIN_PAY_PUBLIC_RPC."
-    });
-  }
-
-  return res.json({
-    enabled: true,
-    network: chainPayInfo!.network,
-    chainId: chainPayInfo!.chainId,
-    chainIdHex: "0x" + chainPayInfo!.chainId.toString(16),
-    token: chainPayInfo!.token,
-    defaultPayee: chainPayReceiver,
-    rpcUrl: chainPayRpcPublic,
-    explorer: chainPayInfo!.explorer,
-    publicUrl: process.env.PUBLIC_URL || "",
-    minUsd: INVOICE_LIMITS.minMicro / 1_000_000,
-    maxUsd: INVOICE_LIMITS.maxMicro / 1_000_000,
-    defaultTtlMin: INVOICE_LIMITS.defaultTtlMin
-  });
-});
-
-app.post("/invoices", jsonOnly, async (req, res) => {
-  if (!invoiceChainReady()) {
-    return res.status(503).json({ error: "QR payments are not enabled on this server." });
-  }
-  if (!(await invoiceLimiter.allow(ipKey(req), Date.now()))) {
-    return res.status(429).json({ error: "Too many invoice requests. Try again shortly." });
-  }
-
-  try {
-    const payee = String(req.body?.payee ?? "").trim().toLowerCase();
-    if (payee !== chainPayReceiver.toLowerCase()) {
-      return res.status(400).json({ error: "Invoice receiver must match the configured payment wallet." });
-    }
-
-    const amountUsd = Number(req.body?.amountUsd);
-    if (!Number.isFinite(amountUsd)) {
-      return res.status(400).json({ error: "Enter a valid payment amount." });
-    }
-
-    const amountMicro = Math.round(amountUsd * 1_000_000);
-    if (Math.abs(amountUsd * 1_000_000 - amountMicro) > 0.000001) {
-      return res.status(400).json({ error: "Amount supports up to 6 decimal places." });
-    }
-
-    const invoice = await invoices!.create({
-      payee,
-      amountMicro,
-      label: String(req.body?.label ?? ""),
-      ttlMin: req.body?.ttlMin === undefined ? undefined : Number(req.body.ttlMin)
-    });
-
-    return res.status(201).json({
-      invoice: { ...invoice, amountUsd: invoice.amountMicro / 1_000_000 }
-    });
-  } catch (e) {
-    if (e instanceof InvoiceError) {
-      return res.status(e.status).json({ error: e.message });
-    }
-    console.error("[QR invoice create]", (e as Error).message);
-    return res.status(500).json({ error: "Could not create the payment request." });
-  }
-});
-
-app.get("/invoices/:id", async (req, res) => {
-  if (!invoiceChainReady()) {
-    return res.status(503).json({ error: "QR payments are not enabled on this server." });
-  }
-
-  try {
-    const invoice = await invoices!.get(String(req.params.id));
-    if (!invoice) return res.status(404).json({ error: "Invoice not found." });
-
-    return res.json({
-      invoice: {
-        ...invoice,
-        amountUsd: invoice.amountMicro / 1_000_000,
-        now: new Date().toISOString()
-      },
-      chain: {
-        network: chainPayInfo!.network,
-        chainId: chainPayInfo!.chainId,
-        chainIdHex: "0x" + chainPayInfo!.chainId.toString(16),
-        token: chainPayInfo!.token,
-        rpcUrl: chainPayRpcPublic,
-        explorer: chainPayInfo!.explorer
-      }
-    });
-  } catch (e) {
-    console.error("[QR invoice read]", (e as Error).message);
-    return res.status(500).json({ error: "Could not load the payment request." });
-  }
-});
-
-app.post("/invoices/:id/claim", jsonOnly, async (req, res) => {
-  if (!invoiceChainReady()) {
-    return res.status(503).json({ error: "QR payments are not enabled on this server." });
-  }
-  if (!(await invoiceLimiter.allow(ipKey(req), Date.now()))) {
-    return res.status(429).json({ error: "Too many verification attempts. Try again shortly." });
-  }
-
-  try {
-    const id = String(req.params.id);
-    const txHash = String(req.body?.txHash ?? "");
-    const current = await invoices!.get(id);
-    if (!current) return res.status(404).json({ error: "Invoice not found." });
-
-    const result = await invoices!.claim(id, txHash, async (tx, payee) => {
-      let inspected;
-      try {
-        inspected = await chainPayChain!.inspect!(tx);
-      } catch {
-        throw new InvoiceError(503, "Could not reach the blockchain. Please retry.");
-      }
-
-      if (!inspected) {
-        throw new InvoiceError(404, "Transaction not mined yet. Please retry.");
-      }
-      if (!inspected.ok) {
-        throw new InvoiceError(422, "Transaction reverted on chain. It was not marked paid.");
-      }
-
-      const matches = inspected.transfers.filter(
-        t => t.to.toLowerCase() === payee.toLowerCase()
-      );
-
-      if (matches.length !== 1) {
-        throw new InvoiceError(422, "Transaction must contain exactly one token transfer to the invoice receiver.");
-      }
-
-      const transfer = matches[0];
-      if (transfer.value !== BigInt(current.amountMicro)) {
-        throw new InvoiceError(422, "The on-chain token amount does not exactly match this invoice.");
-      }
-
-      let recorded;
-      try {
-        recorded = await chainPay!.recordTransfer({
-          txHash: tx,
-          expectedTo: payee,
-          route: "/invoices"
-        });
-      } catch (e) {
-        if (e instanceof ChainPayError) {
-          throw new InvoiceError(e.status, e.message);
-        }
-        throw new InvoiceError(503, "Could not record the verified payment. Please retry.");
-      }
-
-      const payment = recorded.payment;
-      if (
-        payment.status !== "settled" ||
-        !payment.txHash ||
-        payment.txHash.toLowerCase() !== tx.toLowerCase() ||
-        payment.to.toLowerCase() !== payee.toLowerCase() ||
-        payment.sender.toLowerCase() !== transfer.from.toLowerCase() ||
-        payment.amountMicro !== current.amountMicro ||
-        payment.chainId !== chainPayInfo!.chainId
-      ) {
-        throw new InvoiceError(409, "This transaction is already recorded with different payment details.");
-      }
-
-      return {
-        id: payment.id,
-        amountMicro: Number(transfer.value),
-        sender: transfer.from,
-        to: transfer.to,
-        txHash: tx,
-        block: inspected.block
-      };
-    });
-
-    return res.json({
-      invoice: {
-        ...result.invoice,
-        amountUsd: result.invoice.amountMicro / 1_000_000,
-        now: new Date().toISOString()
-      },
-      duplicate: result.duplicate
-    });
-  } catch (e) {
-    if (e instanceof InvoiceError) {
-      return res.status(e.status).json({ error: e.message });
-    }
-    console.error("[QR invoice claim]", (e as Error).message);
-    return res.status(500).json({ error: "Could not verify the payment request." });
-  }
-});
 const ledgerLink = (p: ChainPayment) => {
   if (p.status !== "settled" || !p.txHash) return null;
   const r = chainReceipt({ ...p, txHash: p.txHash });
@@ -1794,6 +1883,58 @@ app.post("/chain-pay", jsonOnly, async (req, res) => {
 });
 
 
+// ---- QR payment requests (invoices) -------------------------------------------------------------------------------
+// The receiver makes an invoice on the Receive page; the payer scans its QR, opens pay.html and pays from a wallet (MetaMask).
+// Needs CHAIN_PAY=on (the server then checks the transfer on chain). Marked PAID only after the chain confirms the exact amount.
+const invoiceStore = {
+  async load(): Promise<{ invoices: Invoice[] }> {
+    const raw = store ? await store.getDoc("invoices-v1") : fs.existsSync("data/invoices.json") ? fs.readFileSync("data/invoices.json", "utf8") : null;
+    const d = raw ? JSON.parse(raw) : { invoices: [] }; // a damaged file throws: better an error than silently starting empty
+    return Array.isArray(d.invoices) ? d : { invoices: [] };
+  },
+  async save(doc: { invoices: Invoice[] }) { if (store) await store.putDoc("invoices-v1", JSON.stringify(doc)); else { fs.mkdirSync("data", { recursive: true }); fs.writeFileSync("data/invoices.json", JSON.stringify(doc)); } },
+};
+const invoices = chainPay && chainPayInfo ? new Invoices(invoiceStore, { chainId: chainPayInfo.chainId, token: chainPayInfo.token }, undefined,
+  cluster ? (fn) => cluster!.withLock("invoices", fn, { ttlMs: 150_000, waitMs: 120_000 }) : undefined) : null;
+const invoiceCreateLimiter = makeLimiter("invoice-create", 10, 60_000);
+const invoiceClaimLimiter = makeLimiter("invoice-claim", 30, 60_000);
+const invoicePublic = (i: Invoice) => ({ now: new Date().toISOString(), id: i.id, status: i.status, payee: i.payee, amountMicro: i.amountMicro, amountUsd: (i.amountMicro / 1e6).toFixed(6), label: i.label, createdAt: i.createdAt, expiresAt: i.expiresAt,
+  paidTx: i.paidTx ?? null, paidBy: i.paidBy ?? null, paidAt: i.paidAt ?? null, block: i.block ?? null, explorerUrl: i.paidTx && chainPayInfo?.explorer ? `${chainPayInfo.explorer}/tx/${i.paidTx}` : null });
+const invoiceChain = () => ({ chainId: chainPayInfo!.chainId, chainIdHex: "0x" + chainPayInfo!.chainId.toString(16), network: chainPayInfo!.network, token: chainPayInfo!.token, rpcUrl: chainPayRpcPublic || null, explorer: chainPayInfo!.explorer || null });
+const verifyForInvoice: Verify = async (tx, payee) => {
+  try { const { payment } = await chainPay!.recordTransfer({ txHash: tx, expectedTo: payee }); return { id: payment.id, amountMicro: payment.amountMicro, sender: payment.sender, to: payment.to, txHash: payment.txHash ?? null, block: payment.block ?? null }; }
+  catch (e) { if (e instanceof ChainPayError) throw new InvoiceError(e.status, e.message); throw e; }
+};
+const invoiceFail = (res: express.Response, e: unknown, what: string) => {
+  if (e instanceof InvoiceError || e instanceof ChainPayError) return res.status(e.status).json({ error: e.message });
+  console.error(`[invoices] ${what}:`, (e as Error).message); return res.status(500).json({ error: "Could not process the request." });
+};
+app.get("/invoices/config", (_req, res) => {
+  if (!invoices || !chainPayInfo) return res.json({ enabled: false, reason: "QR payments need CHAIN_PAY=on on this server." });
+  res.json({ enabled: true, ...invoiceChain(), minUsd: 0.001, maxUsd: 0.02, defaultPayee: chainPayReceiver || "", publicUrl: process.env.PUBLIC_URL || "" });
+});
+app.post("/invoices", jsonOnly, async (req, res) => {
+  if (!invoices) return res.status(404).json({ error: "QR payments are not enabled on this server." });
+  if (!(await invoiceCreateLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many requests. Try again in a minute." });
+  try {
+    const inv = await invoices.create({ payee: String(req.body?.payee || chainPayReceiver || "").trim(), amountMicro: Math.round(Number(req.body?.amountUsd) * 1_000_000), label: String(req.body?.label ?? ""), ttlMin: req.body?.ttlMin === undefined ? undefined : Number(req.body.ttlMin) });
+    res.status(201).json({ invoice: invoicePublic(inv), chain: invoiceChain() });
+  } catch (e) { invoiceFail(res, e, "create"); }
+});
+app.get("/invoices/:id", async (req, res) => {
+  if (!invoices) return res.status(404).json({ error: "QR payments are not enabled on this server." });
+  try { const i = await invoices.get(String(req.params.id)); return i ? res.json({ invoice: invoicePublic(i), chain: invoiceChain() }) : res.status(404).json({ error: "Invoice not found." }); }
+  catch (e) { invoiceFail(res, e, "get"); }
+});
+app.post("/invoices/:id/claim", jsonOnly, async (req, res) => {
+  if (!invoices) return res.status(404).json({ error: "QR payments are not enabled on this server." });
+  if (!(await invoiceClaimLimiter.allow(ipKey(req), Date.now()))) return res.status(429).json({ error: "Too many requests. Try again in a minute." });
+  try { const r = await invoices.claim(String(req.params.id), String(req.body?.txHash ?? ""), verifyForInvoice); res.status(r.duplicate ? 200 : 201).json({ ok: true, duplicate: r.duplicate, invoice: invoicePublic(r.invoice) }); }
+  catch (e) { invoiceFail(res, e, "claim"); }
+});
+
+// Sign-in gate (only when AUTH_GATE=on): HTML pages redirect to the sign-in page. Everything else is unchanged.
+app.use((req, res, next) => (req.method === "GET" && needsLogin(req.path, !!sessionOf(req), AUTH_GATE) ? res.redirect(302, loginUrl(req.path)) : next()));
 app.use(express.static(path.resolve("public")));
 
 app.listen(PORT, BIND_HOST, () => {

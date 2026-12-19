@@ -10,6 +10,7 @@
   <form id="f" novalidate>
     <label for="email">Email<input id="email" type="email" autocomplete="username" required autofocus></label>
     <label for="pw">Password<span class="pwrow"><input id="pw" type="password" autocomplete="current-password" required><button type="button" id="show" aria-pressed="false">Show</button></span></label>
+    <p class="forgot"><a id="toforgot" href="forgot.html">Forgot password?</a></p>
     <p class="formmsg err" id="err" role="alert" hidden></p>
     <button class="btn primary go" id="go" type="submit">Sign in</button>
   </form>
@@ -23,10 +24,12 @@
 (function(){
 var A=PaywaveAuth,$=function(i){return document.getElementById(i)};
 A.leaveFrame();
-var nx=new URLSearchParams(location.search).get("next");$("tosignup").href="signup.html"+(nx?"?next="+encodeURIComponent(nx):"");
+var nx=new URLSearchParams(location.search).get("next");
+if(new URLSearchParams(location.search).get("reset")==="1"){var rd=$("done");rd.className="formmsg good";rd.hidden=false;rd.textContent="Password changed. Sign in with your new password."}
+$("email").addEventListener("input",function(){$("toforgot").href="forgot.html?email="+encodeURIComponent($("email").value.trim())});$("tosignup").href="signup.html"+(nx?"?next="+encodeURIComponent(nx):"");
 function err(t){$("err").textContent=t;$("err").hidden=!t}
 $("show").onclick=function(){var on=$("pw").type==="password";$("pw").type=on?"text":"password";$("show").textContent=on?"Hide":"Show";$("show").setAttribute("aria-pressed",on?"true":"false")};
-A.call("GET","/auth/me").then(function(m){if(m.loggedIn){var d=$("done");d.className="formmsg good";d.hidden=false;d.textContent="You are already signed in as "+m.email+". ";var a=document.createElement("a");a.href=A.nextUrl();a.textContent="Continue";d.appendChild(a)}},function(){});
+A.call("GET","/auth/me").then(function(m){if(m.loggedIn&&new URLSearchParams(location.search).get("reset")!=="1"){var d=$("done");d.className="formmsg good";d.hidden=false;d.textContent="You are already signed in as "+m.email+". ";var a=document.createElement("a");a.href=A.nextUrl();a.textContent="Continue";d.appendChild(a)}},function(){});
 $("f").onsubmit=function(e){e.preventDefault();err("");$("resendrow").hidden=true;
  var email=$("email").value.trim(),pw=$("pw").value;
  if(!email||!pw){err("Enter your email and password.");return}

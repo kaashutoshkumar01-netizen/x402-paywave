@@ -12,10 +12,15 @@ import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 import type { SpendingGuard } from "./guard.ts";
 import { formatUsd } from "./pricing.ts";
+import { validateChallenge, type AgentPolicy } from "./agent-guard.ts";
+
+// agent: optional rules for an autonomous buyer (src/agent-guard.ts). policy = what a 402 challenge must look like before anything is signed;
+// onSigned = called right before the signature is made (the caller uses it to detect "signed, but no answer came back").
+export type AgentHooks = { policy?: AgentPolicy; onSigned?: (r: any) => void };
 
 // privateKey: your Base/EVM test wallet (omit it to pay only with extraSchemes).
 // extraSchemes: e.g. the Solana scheme from solana-client.ts, registered for "solana:*".
-export function createPayer(privateKey: `0x${string}` | undefined, guard: SpendingGuard, maxPerCallUsd: string, extraSchemes: { network: string; client: unknown }[] = []) {
+export function createPayer(privateKey: `0x${string}` | undefined, guard: SpendingGuard, maxPerCallUsd: string, extraSchemes: { network: string; client: unknown }[] = [], agent: AgentHooks = {}) {
   const signer = privateKey ? privateKeyToAccount(privateKey) : undefined;
   const client = x402Client.fromConfig({
     schemes: [...(signer ? [{ network: "eip155:*", client: new ExactEvmScheme(signer) }] : []), ...extraSchemes] as any,
@@ -31,10 +36,15 @@ export function createPayer(privateKey: `0x${string}` | undefined, guard: Spendi
 
   // Lifecycle hook: runs before the payment is signed. USDC has 6 decimals, so atomic units = micro-USD.
   client.onBeforePaymentCreation(async (ctx: any) => {
+    if (agent.policy && ctx?.selectedRequirements) {
+      const v = validateChallenge(ctx.selectedRequirements, agent.policy);
+      if (!v.ok) return { abort: true, reason: `Agent policy: ${v.reason}` };
+    }
     const micro = Number(ctx?.selectedRequirements?.amount);
     if (!Number.isFinite(micro)) return; // unknown shape: SDK spendControls still apply
     const d = guard.check(micro);
     if (!d.ok) return { abort: true, reason: `Spending guard: ${d.reason} (${formatUsd(micro)})` };
+    agent.onSigned?.(ctx.selectedRequirements);
   });
 
   return {

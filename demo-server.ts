@@ -1,7 +1,7 @@
 // DEMO MODE: shows the whole dashboard WITHOUT wallets, USDC or a blockchain connection.
 //   npm run demo     then open http://localhost:4021
 // Payments here are SIMULATED (fake buyers, fake transaction hashes). Use it to rehearse or to show the pages;
-// use `npm run seller` for the real x402 flow on Base Sepolia. A banner on every page says DEMO MODE.
+// use `npm run seller` for the real x402 flow on Base Sepolia.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +13,8 @@ import { EventHub } from "./src/events.ts";
 import { leaderboard, perMinute } from "./src/leaderboard.ts";
 import { makeCommitment } from "./src/commit.ts";
 import { Ledger } from "./src/ledger.ts";
+import { overall, RequestStats, type Check } from "./src/status.ts";
+import { validateFeedback, addFeedback, summarizeFeedback, type FeedbackItem } from "./src/feedback.ts";
 
 const PORT = Number(process.env.PORT ?? 4021);
 const PUB = path.resolve("public");
@@ -54,16 +56,23 @@ const curve = [1, 1, 2, 2, 3, 4, 5, 7, 9, 7, 5, 3, 2, 2, 1];
 curve.forEach((n, m) => { for (let i = 0; i < n; i++) pay(now - (14 - m) * 60_000 + i * 4000, false); });
 setInterval(() => pay(), 2500).unref();
 
+const stats = new RequestStats();
+let feedback: FeedbackItem[] = []; // memory only in the demo
+const readBody = (req: http.IncomingMessage) => new Promise<any>((ok) => { let b = ""; req.on("data", (c) => { b += c; if (b.length > 20000) req.destroy(); }); req.on("end", () => { try { ok(JSON.parse(b)); } catch { ok(null); } }); });
 const json = (res: http.ServerResponse, body: unknown, status = 200) => { res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*" }); res.end(JSON.stringify(body)); };
 const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
-const BANNER = '<div style="background:#eaaa00;color:#1a1a1a;text-align:center;font:600 13px system-ui;padding:5px">DEMO MODE: simulated payments, no blockchain. Run npm run seller for the real x402 flow.</div>';
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url ?? "/", "http://x");
   const p = u.pathname;
   const q = u.searchParams;
   if (p === "/events") { res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" }); res.write("event: hello\ndata: {}\n\n"); hub.add(res); req.on("close", () => hub.remove(res)); return; }
+  const t0 = Date.now(); res.on("finish", () => stats.record(res.statusCode, Date.now() - t0));
   if (p === "/health") return json(res, { ok: true, demo: true });
+  if (p === "/status") { res.writeHead(200, { "content-type": "text/html" }); return res.end(fs.readFileSync(path.join(PUB, "status.html"), "utf8")); }
+  if (p === "/status.json") { const checks: Check[] = [{ name: "server", state: "ok", detail: "demo server", critical: true }, { name: "ledger", state: ledger.firstBroken() === -1 ? "ok" : "down", detail: ledger.blocks.length + " blocks verify", critical: true }, { name: "database", state: "off", detail: "demo has no database" }, { name: "chain", state: "off", detail: "demo has no blockchain" }]; return json(res, { status: overall(checks), checkedAt: new Date().toISOString(), network: "Demo (simulated)", checks, requests: stats.snapshot() }); }
+  if (p === "/feedback" && req.method === "POST") { const v = validateFeedback(await readBody(req), randomBytes(6).toString("hex")); if (!v.ok) return json(res, { error: v.error }, 400); feedback = addFeedback(feedback, v.item); return json(res, { ok: true, message: "Thank you! Your feedback was saved (demo: kept in memory)." }); }
+  if (p === "/feedback/summary") { const x = summarizeFeedback(feedback); return json(res, { responses: x.responses, testers: x.testers, avgRating: x.avgRating }); }
   if (p === "/price") { const t = tierNow(); return json(res, { tier: t.name, multiplierPct: t.multiplierPct, facilitatorFeeMicro: 0, prices: SERVICES.map((r) => ({ path: r.path, micro: priceFor(r.baseMicro, t), netMicro: priceFor(r.baseMicro, t) })) }); }
   if (p === "/stats") {
     const byRoute: Record<string, { calls: number; earnedMicro: number }> = {};
@@ -82,6 +91,7 @@ http.createServer(async (req, res) => {
   if (p === "/ledger/seal") { ledger.seal(new Date().toISOString()); return json(res, { blocks: ledger.blocks.length }); }
   if (p === "/marketplace") { const t = tierNow(); return json(res, { network: "Base Sepolia (demo)", categories: CATEGORIES, apis: [...SERVICES.map((x) => ({ id: x.path, builtIn: true, name: x.name, description: x.description, category: x.category, priceUsd: priceFor(x.baseMicro, t) / 1e6, route: x.path, example: x.example, provider: SELLER })), ...DEMO_PROVIDER_APIS] }); }
   if (p === "/auth/me") return json(res, { loggedIn: false, demo: true });
+  if (p === "/auth/config") return json(res, { gate: false, emailVerify: false, emailService: false, canReset: false, roles: ["buyer", "provider"] });
   if (p.startsWith("/auth/") || p.startsWith("/provider/") || p.startsWith("/admin/")) return json(res, { error: "Demo mode has no accounts. Run npm run seller for provider registration." }, 501);
   const cr = SERVICES.find((r) => r.path === p);
   if (cr) { const problem = cr.validate(Object.fromEntries(q)); if (problem) return json(res, { error: problem, example: cr.example }, 400); const t = tierNow(); let out: object; try { out = (await cr.handler(Object.fromEntries(q))) as object; } catch (e) { return json(res, { error: `${(e as Error).message}. (demo mode: no upstream access)` }, 502); } return json(res, { ...out, paid: true, demo: true, pricedAt: formatUsd(priceFor(cr.baseMicro, t)), tier: t.name }); }
@@ -90,6 +100,6 @@ http.createServer(async (req, res) => {
   if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end("Not found"); }
   const ext = path.extname(file);
   res.writeHead(200, { "content-type": types[ext] ?? "application/octet-stream" });
-  if (ext === ".html") return void res.end(fs.readFileSync(file, "utf8").replace(/<body([^>]*)>/i, `<body$1>${BANNER}`));
+  if (ext === ".html") return void res.end(fs.readFileSync(file, "utf8"));
   res.end(fs.readFileSync(file));
-}).listen(PORT, () => console.log(`DEMO MODE on http://localhost:${PORT}  (simulated payments, no blockchain)`));
+}).listen(PORT, () => console.log(`Demo server on http://localhost:${PORT}  (simulated payments, no blockchain)`));

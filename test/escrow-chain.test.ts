@@ -50,7 +50,9 @@ test("escrow on a real chain: open, task runs, delivery confirmed with the recei
     assert.equal(out.status, "completed"); assert.equal(out.receipt.body.escrowId, ID);
     assert.equal(out.escrow.digest, receiptDigest(out.receipt)); assert.match(out.escrow.confirmTx, /^0x[0-9a-f]{64}$/);
 
-    const after = await chain.getTask(ID);
+    // The confirmation was sent as an unlocked transaction; give the node a moment to include it (this made the test flaky under load).
+    let after = await chain.getTask(ID);
+    for (let i = 0; i < 30 && after.status !== 2; i++) { await new Promise((r) => setTimeout(r, 100)); after = await chain.getTask(ID); }
     assert.equal(after.status, 2);                                   // Delivered
     assert.equal(after.receiptHash, receiptDigest(out.receipt));     // the chain stores exactly the receipt digest
     await assert.rejects(async () => runSvc.handler({ intent: "convert 5 USD to INR", escrowId: ID }), /escrow refused: escrow is Delivered/);

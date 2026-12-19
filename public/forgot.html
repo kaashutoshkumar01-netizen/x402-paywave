@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>Forgot password · Paywave</title><meta name="theme-color" content="#0b1220" /><link rel="icon" href="icon-192.png" />
+<script src="theme.js"></script><link rel="stylesheet" href="dashboard.css" /><link rel="stylesheet" href="auth.css" />
+</head><body>
+<main class="authpage"><div class="authcard">
+  <a class="brand" href="index.html#/home"><span class="mark"><i data-ic="bolt"></i></span>Paywave</a>
+  <div><h1>Forgot your password?</h1><p class="sub">Enter your account email. We will send you a link to choose a new password.</p></div>
+  <form id="f" novalidate>
+    <label for="email">Email<input id="email" type="email" autocomplete="username" required autofocus></label>
+    <p class="formmsg err" id="err" role="alert" hidden></p>
+    <button class="btn primary go" id="go" type="submit">Send reset link</button>
+  </form>
+  <div id="after" hidden>
+    <p class="formmsg good" id="aftermsg" role="status"></p>
+    <p class="formmsg err" id="nomail" hidden>This server has no email service connected, so no email can be sent. Ask the site owner for your reset link.</p>
+    <p class="formmsg good devlink" id="dev" hidden></p>
+    <p class="fine">Nothing arrived? Check spam, wait a minute, then <button class="linkbtn" id="again" type="button">try again</button>.</p>
+  </div>
+  <p class="swap"><a href="login.html">Back to sign in</a></p>
+</div></main>
+<script src="config.js"></script><script src="icons.js"></script><script src="auth.js"></script>
+<script>
+(function(){
+var A=PaywaveAuth,$=function(i){return document.getElementById(i)},cfg={};
+A.leaveFrame();
+A.call("GET","/auth/config").then(function(c){cfg=c||{}},function(){});
+var q=new URLSearchParams(location.search).get("email");if(q)$("email").value=q;
+function err(t){$("err").textContent=t;$("err").hidden=!t}
+$("again").onclick=function(){$("after").hidden=true;$("f").hidden=false;$("go").disabled=false;$("go").textContent="Send reset link";$("email").focus()};
+$("f").onsubmit=function(e){e.preventDefault();err("");
+ var email=$("email").value.trim();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){err("Enter a valid email address.");return}
+ $("go").disabled=true;$("go").textContent="Sending…";
+ A.call("POST","/auth/forgot",{email:email}).then(function(j){
+  $("f").hidden=true;$("after").hidden=false;$("aftermsg").textContent=j.message;
+  $("nomail").hidden=!!(cfg.emailService||j.devResetLink);
+  var d=$("dev");d.hidden=!j.devResetLink;if(j.devResetLink){d.textContent="Dev link: ";var a=document.createElement("a");a.href=j.devResetLink;a.textContent=j.devResetLink;d.appendChild(a)}
+ }).catch(function(x){$("go").disabled=false;$("go").textContent="Send reset link";err((x.message||"Could not send.")+(x.status===undefined?" Is the seller running?":""))})};
+})();
+</script></body></html>

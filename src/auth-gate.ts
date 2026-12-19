@@ -2,7 +2,7 @@
 // Only HTML pages are gated. APIs, the x402 paid routes and static assets stay open, because agents pay without an account.
 
 // Pages anyone may open without signing in (login itself, plus the classmate feedback pages).
-export const PUBLIC_PAGES = new Set(["login", "signup", "feedback", "students", "pay"]);
+export const PUBLIC_PAGES = new Set(["login", "signup", "forgot", "reset", "feedback", "students", "pay"]);
 
 // "/" -> "index", "/dashboard.html" -> "dashboard", anything that is not an HTML page -> null.
 export function pageName(path: string): string | null {
@@ -24,7 +24,7 @@ export function safeNext(next: unknown): string {
   const m = /^([A-Za-z0-9_-]+)\.html(#\/?[A-Za-z0-9_\/-]*)?$/.exec(next);
   if (!m) return dflt;
   const p = m[1].toLowerCase();
-  if (p === "login" || p === "signup") return dflt;
+  if (["login", "signup", "forgot", "reset"].includes(p)) return dflt;
   return next;
 }
 

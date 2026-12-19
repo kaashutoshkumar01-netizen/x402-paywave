@@ -14,6 +14,9 @@ export class SettlementLog {
   recent(n = 10): Settlement[] { return this.items.slice(-n).reverse(); }
   has(tx: string) { const t = tx.toLowerCase(); return this.items.some((x) => x.transaction.toLowerCase() === t); }
   get size() { return this.items.length; }
+  // Shared between servers: dump() / adopt() let the log live in the database (see src/cluster.ts).
+  dump(): string { return JSON.stringify(this.items); }
+  adopt(raw: string): void { const d = JSON.parse(raw); this.items = Array.isArray(d) ? d.slice(-this.max) : []; }
 }
 
 // Pull what we need out of a hook context without trusting its exact shape.

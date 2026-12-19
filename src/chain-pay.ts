@@ -21,7 +21,6 @@ export type ChainPayment = {
   method: "auto" | "metamask"; status: "pending" | "settled" | "failed"; txHash: string | null; block: number | null;
   error: string | null; createdAt: string; settledAt: string | null;
   balanceBefore?: string | null;
-  route?: string;
 };
 export type Storage = { load(): Promise<{ payments: ChainPayment[] }>; save(doc: { payments: ChainPayment[] }): Promise<void> };
 export type Limits = { minMicro: number; maxMicro: number; dailyCapMicro: number };
@@ -64,11 +63,16 @@ export function makeRpcChain(o: { rpc: Rpc; chainId: number; token: string; send
 
 export class ChainPay {
   private lock: Promise<unknown> = Promise.resolve();
-  private chain: ChainIO; private storage: Storage; private onSettled: (p: ChainPayment) => void | Promise<void>; private limits: Limits; private now: () => Date;
-  constructor(chain: ChainIO, storage: Storage, onSettled: (p: ChainPayment) => void | Promise<void> = () => {}, limits: Limits = DEFAULT_LIMITS, now: () => Date = () => new Date()) {
-    this.chain = chain; this.storage = storage; this.onSettled = onSettled; this.limits = limits; this.now = now;
+  private chain: ChainIO; private storage: Storage; private onSettled: (p: ChainPayment) => void; private limits: Limits; private now: () => Date;
+  private exclusive?: <T>(fn: () => Promise<T>) => Promise<T>;
+  // `exclusive` (optional) makes the critical section exclusive across SEVERAL servers (see src/cluster.ts); without it only this process is serialized.
+  constructor(chain: ChainIO, storage: Storage, onSettled: (p: ChainPayment) => void = () => {}, limits: Limits = DEFAULT_LIMITS, now: () => Date = () => new Date(), exclusive?: <T>(fn: () => Promise<T>) => Promise<T>) {
+    this.chain = chain; this.storage = storage; this.onSettled = onSettled; this.limits = limits; this.now = now; this.exclusive = exclusive;
   }
-  private serial<T>(fn: () => Promise<T>): Promise<T> { const r = this.lock.then(fn, fn); this.lock = r.catch(() => {}); return r; }
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = () => (this.exclusive ? this.exclusive(fn) : fn());
+    const r = this.lock.then(run, run); this.lock = r.catch(() => {}); return r;
+  }
 
   async pay(input: { key: string; to: string; amountMicro: number }): Promise<{ payment: ChainPayment; duplicate: boolean }> {
     const { key, to, amountMicro } = input;
@@ -104,14 +108,14 @@ export class ChainPay {
         else { p.status = "failed"; p.error = String((e as Error).message).slice(0, 200); }
       }
       await this.storage.save(doc);
-      if (p.status === "settled") { try { await this.onSettled(p); } catch (e) { /* payment is settled; persistence error is logged by the callback */ } }
+      if (p.status === "settled") { try { this.onSettled(p); } catch {} }
       return { payment: p, duplicate: false };
     });
   }
   // MetaMask mode: the user's wallet already sent the token transfer. We never hold a key; we verify the transaction on chain
   // (mined, success, a token Transfer to the expected receiver for an allowed amount) and record it once per transaction hash.
-  async recordTransfer(input: { txHash: string; expectedTo: string; route?: string }): Promise<{ payment: ChainPayment; duplicate: boolean }> {
-    const { txHash, expectedTo, route = "/chain-pay" } = input;
+  async recordTransfer(input: { txHash: string; expectedTo: string }): Promise<{ payment: ChainPayment; duplicate: boolean }> {
+    const { txHash, expectedTo } = input;
     if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw new ChainPayError(400, "txHash must be 0x + 64 hex characters");
     if (!isAddress(expectedTo)) throw new ChainPayError(400, "expected receiver must be a valid wallet address");
     if (!this.chain.inspect) throw new ChainPayError(501, "this chain cannot verify transactions");
@@ -134,10 +138,9 @@ export class ChainPay {
       const day = this.now().toISOString().slice(0, 10);
       const used = doc.payments.filter((p) => p.status !== "failed" && p.createdAt.slice(0, 10) === day).reduce((s, p) => s + p.amountMicro, 0);
       if (used + amountMicro > this.limits.dailyCapMicro) throw new ChainPayError(429, "daily test-payment limit reached");
-      const p: ChainPayment = {
-        route, id: "cp_" + txHash.slice(2, 14) + Math.random().toString(36).slice(2, 8), key, to: expectedTo.toLowerCase(), sender: t.from, amountMicro, chainId: this.chain.chainId, method: "metamask", status: "settled", txHash, block: r.block, error: null, createdAt: this.now().toISOString(), settledAt: this.now().toISOString() };
+      const p: ChainPayment = { id: "cp_" + txHash.slice(2, 14) + Math.random().toString(36).slice(2, 8), key, to: expectedTo.toLowerCase(), sender: t.from, amountMicro, chainId: this.chain.chainId, method: "metamask", status: "settled", txHash, block: r.block, error: null, createdAt: this.now().toISOString(), settledAt: this.now().toISOString() };
       doc.payments.push(p); await this.storage.save(doc);
-      try { await this.onSettled(p); } catch (e) { /* payment is settled; persistence error is logged by the callback */ }
+      try { this.onSettled(p); } catch {}
       return { payment: p, duplicate: false };
     });
   }
@@ -185,7 +188,7 @@ export class ChainPay {
           }
           p.status = "settled";
           p.settledAt = this.now().toISOString();
-          try { await this.onSettled(p); } catch (e) { /* payment is settled; persistence error is logged by the callback */ }
+          try { this.onSettled(p); } catch {}
         } catch (e) {
           // Not mined yet or the RPC is down: stay pending (never "failed" while the money may still arrive). Give up after 30 minutes.
           const ageMs = this.now().getTime() - Date.parse(p.createdAt);

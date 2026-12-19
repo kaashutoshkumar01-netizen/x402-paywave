@@ -33,7 +33,7 @@ test("ChainPay on a real anvil chain: settles, duplicate key, failure, daily cap
     const send = (to: string, data: string) => c.rpc("eth_sendTransaction", [{ from: SENDER, to, data, gas: "0x30000" }]);
     const chain = makeRpcChain({ rpc: c.rpc, chainId: 31339, token, sender: SENDER, send, pollMs: 50 });
     const settled: ChainPayment[] = [];
-    const cp = new ChainPay(chain, mem(), (p) => { settled.push(p); }, { minMicro: 1000, maxMicro: 20000, dailyCapMicro: 40000 });
+    const cp = new ChainPay(chain, mem(), (p) => settled.push(p), { minMicro: 1000, maxMicro: 20000, dailyCapMicro: 40000 });
 
     // 1 real payment: hash, receipt and receiver balance
     const r1 = await cp.pay({ key: "key-aaaaaaaa", to: RECV, amountMicro: 2000 });
@@ -57,7 +57,7 @@ test("ChainPay on a real anvil chain: settles, duplicate key, failure, daily cap
     assert.equal(await chain.balanceOf(RECV2), 20000n);
 
     // 5 failed transaction (sender has only $0.028 left, transfer reverts): failed, no paid status, not counted, no record in settled
-    const cp2 = new ChainPay(chain, mem(), (p) => { settled.push(p); }, { minMicro: 1000, maxMicro: 100000, dailyCapMicro: 10_000_000 });
+    const cp2 = new ChainPay(chain, mem(), (p) => settled.push(p), { minMicro: 1000, maxMicro: 100000, dailyCapMicro: 10_000_000 });
     const bad = await cp2.pay({ key: "key-eeeeeeee", to: RECV, amountMicro: 90000 });
     assert.equal(bad.payment.status, "failed"); assert.equal(settled.length, 2);
     assert.equal(await chain.balanceOf(RECV), 2000n);
@@ -74,7 +74,7 @@ test("MetaMask mode: a wallet-sent transfer is verified on chain and recorded on
     const token = await deployMockUsdc(c.rpc, deployer, SENDER, 100_000n);
     const send = (to: string, data: string) => c.rpc("eth_sendTransaction", [{ from: SENDER, to, data, gas: "0x30000" }]);
     const chain = makeRpcChain({ rpc: c.rpc, chainId: 31339, token, sender: "0x0000000000000000000000000000000000000001", send, pollMs: 50 });
-    const mined: ChainPayment[] = []; const cp = new ChainPay(chain, mem(), (p) => { mined.push(p); });
+    const mined: ChainPayment[] = []; const cp = new ChainPay(chain, mem(), (p) => mined.push(p));
     const pad = (a: string) => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
     const tx = (to: string, v: bigint) => send(token, "0xa9059cbb" + pad(to) + v.toString(16).padStart(64, "0")).then(async (h: string) => { await chain.waitReceipt(h); return h; });
     const h1 = await tx(RECV, 3000n);
@@ -142,7 +142,7 @@ test("late confirmation: a receipt timeout stays PENDING, reconcile settles it o
   const chain: any = { chainId: 31338, sender: SENDER, token: "0x" + "a".repeat(40), balanceOf: async () => bal,
     transfer: async () => { transfers++; return "0x" + "b".repeat(64); },
     waitReceipt: async () => { if (!mined) throw new ReceiptTimeout(); return { ok: true, block: 5 }; } };
-  const cp = new ChainPay(chain, mem(), (p) => { settled.push(p); }, { minMicro: 1000, maxMicro: 20000, dailyCapMicro: 100000 });
+  const cp = new ChainPay(chain, mem(), (p) => settled.push(p), { minMicro: 1000, maxMicro: 20000, dailyCapMicro: 100000 });
   const r = await cp.pay({ key: "late-key-1", to: RECV, amountMicro: 2000 });
   assert.equal(r.payment.status, "pending"); assert.equal(settled.length, 0);                        // not paid, not failed
   assert.equal((await cp.pay({ key: "late-key-1", to: RECV, amountMicro: 2000 })).duplicate, true);   // a retry does not send again

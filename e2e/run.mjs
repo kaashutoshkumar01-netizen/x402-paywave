@@ -41,7 +41,7 @@ async function open(pagePath, viewport) {
   return { ctx, page, problems };
 }
 
-const PAGES = ["/dashboard.html", "/status", "/feedback.html", "/marketplace.html", "/receipts.html", "/blockchain.html", "/disputes.html", "/docs.html", "/how.html", "/assistant.html", "/students.html", "/trust.html", "/login.html", "/signup.html", "/receive.html", "/pay.html"];
+const PAGES = ["/dashboard.html", "/status", "/feedback.html", "/marketplace.html", "/receipts.html", "/blockchain.html", "/disputes.html", "/docs.html", "/how.html", "/assistant.html", "/students.html", "/trust.html", "/login.html", "/signup.html", "/forgot.html", "/reset.html", "/receive.html", "/pay.html"];
 for (const p of PAGES) {
   await check(`page ${p} loads with no JavaScript errors`, async () => {
     const { ctx, page, problems } = await open(p);
@@ -50,7 +50,7 @@ for (const p of PAGES) {
     await ctx.close();
   });
 }
-for (const p of ["/dashboard.html", "/status", "/feedback.html", "/students.html", "/trust.html", "/login.html", "/signup.html", "/receive.html", "/pay.html"]) {
+for (const p of ["/dashboard.html", "/status", "/feedback.html", "/students.html", "/trust.html", "/login.html", "/signup.html", "/forgot.html", "/reset.html", "/receive.html", "/pay.html"]) {
   await check(`page ${p} does not scroll sideways on a phone (390px)`, async () => {
     const { ctx, page } = await open(p, { width: 390, height: 800 });
     const w = await page.evaluate(() => document.documentElement.scrollWidth);

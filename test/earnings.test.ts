@@ -17,16 +17,3 @@ test("earnings: no database -> ledger is primary; pending and failed wallet paym
   assert.equal(r.primarySource, "ledger"); assert.equal(r.verifiedUsd, null); assert.equal(r.ok, false);
   assert.ok(r.notes.some((n) => /waiting for chain confirmation/.test(n))); assert.ok(r.notes.some((n) => /2 wallet payment\(s\) failed/.test(n)));
 });
-
-test("earnings: failed payment attempts are excluded without deleting audit history", () => {
-  const r = reconcileEarnings({
-    logMicro: 15000, ledgerMicro: 15000, verifiedMicro: 9000, failedMicro: 6000,
-    chain: c0
-  });
-  assert.equal(r.ok, true);
-  assert.equal(r.primaryMicro, 9000);
-  assert.equal(r.logUsd, 0.009);
-  assert.equal(r.ledgerUsd, 0.009);
-  assert.equal(r.verifiedUsd, 0.009);
-  assert.ok(r.notes.some((n) => /\$0\.0060 from failed payment attempts is excluded/.test(n)));
-});

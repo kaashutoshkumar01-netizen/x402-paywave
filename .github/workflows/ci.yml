@@ -1,0 +1,46 @@
+# Continuous integration: unit tests (with PostgreSQL), Solidity tests + fuzz + invariants, browser end-to-end, secret scan, dependency audit.
+# Not run by the author: check the first run in the Actions tab and fix anything that differs on GitHub's machines.
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request: {}
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: paywave }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      PWTEST_PG: "-h localhost -p 5432 -U postgres -d paywave"
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: psql -h localhost -U postgres -d paywave -f database/schema.sql
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: npm test
+      - name: Solidity tests, fuzz (1000 runs) and invariants
+        run: cd contracts && forge test
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run e2e
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/secret-scan.mjs
+      - run: npm ci
+      - run: node scripts/audit.mjs

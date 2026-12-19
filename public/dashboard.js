@@ -75,8 +75,13 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
     $("earned").textContent = usdv(e.primaryUsd != null ? e.primaryUsd : e.primaryMicro / 1e6);
     var n = $("rcNote"); n.hidden = !(e.notes && e.notes.length); n.textContent = (e.notes || []).join(" ");
   }
+  // "13 Dec 2026, 22:42": the date matters because the list can hold payments from earlier days
+  function when(t) {
+    var d = new Date(t); if (isNaN(d)) return "-";
+    return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) + ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
   function renderRecent(list) {
-    fill($("recent"), list.map(function (p) { return [[new Date(p.time).toLocaleTimeString()], [p.route], [usd(p.priceMicro)], [p.tier], [short(p.buyer), "mono"]]; }), 5, "No payments yet. Run the buyer.");
+    fill($("recent"), list.map(function (p) { return [[when(p.time)], [p.route], [usd(p.priceMicro)], [p.tier], [short(p.buyer), "mono"]]; }), 5, "No payments yet. Run the buyer.");
   }
   var lastRecent = [];
   function loadStats() {
@@ -153,7 +158,7 @@ var EXAMPLES = {"/v1/data/validate":"?type=email&value=ada@example.com","/v1/fin
       return r.text().then(function (t) {
         var out = "GET " + route + " -> " + r.status + "\n";
         if (decoded && decoded.accepts && decoded.accepts[0]) {
-          var a = decoded.accepts[0], names = { "eip155:84532": "Base Sepolia (testnet)", "eip155:8453": "Base (mainnet)" };
+          var a = decoded.accepts[0], names = { "eip155:84532": "Base Sepolia (testnet)", "eip155:11155111": "Ethereum Sepolia (testnet)", "eip155:8453": "Base (mainnet)" };
           out += "\nIn plain words:\n  Scheme:  " + a.scheme + "\n  Network: " + (names[a.network] || a.network) + "\n  Price:   $" + (Number(a.amount) / 1e6).toFixed(4) + " USDC\n  Pay to:  " + a.payTo + "\n  Valid:   " + a.maxTimeoutSeconds + " s\n";
         }
         if (pr) out += "\nPAYMENT-REQUIRED (decoded):\n" + JSON.stringify(decoded || pr, null, 2) + "\n";

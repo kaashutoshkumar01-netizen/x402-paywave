@@ -27,8 +27,9 @@ export function checkPassword(pw: string, stored: string): boolean {
 const b64 = (s: string) => Buffer.from(s).toString("base64url");
 const sign = (data: string, secret: string) => crypto.createHmac("sha256", secret).update(data).digest("base64url");
 
+export const SESSION_TTL_MS = 8 * 3600_000;
 export type Session = { sub: string; role: Role; exp: number };
-export function makeSession(s: Omit<Session, "exp">, secret: string, nowMs: number, ttlMs = 8 * 3600_000): string {
+export function makeSession(s: Omit<Session, "exp">, secret: string, nowMs: number, ttlMs = SESSION_TTL_MS): string {
   const body = b64(JSON.stringify({ ...s, exp: nowMs + ttlMs }));
   return `${body}.${sign(body, secret)}`;
 }
